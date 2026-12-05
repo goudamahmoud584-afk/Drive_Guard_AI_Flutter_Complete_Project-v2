@@ -6,6 +6,8 @@ import '../theme/app_text_styles.dart';
 import '../widgets/drive_guard_header_logo.dart';
 import 'register_permissions_calibration_flow.dart';
 
+
+
 class OnboardingFlowScreen extends StatefulWidget {
   const OnboardingFlowScreen({super.key});
 
@@ -38,6 +40,7 @@ void _openLogin() {
       body: SafeArea(
         child: PageView(
           controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
           children: [
             // 01 Onboarding · Stay alert
             _OnboardingStepLayout(
@@ -626,14 +629,43 @@ class _LoginScreenState extends State<LoginScreen>  {
                         ),
                         const SizedBox(height: AppSpacing.spaceSm),
                         Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            'Forgot password?',
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColorsDark.textSecondary,
-                            ),
-                          ),
-                        ),
+  alignment: Alignment.centerRight,
+  child: GestureDetector(
+    onTap: () {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: const Color(0xFF1C1F26),
+          
+          title: const Text(
+            'Forgot password?',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: const Text(
+            'A password reset link will be sent to your email, or contact your fleet admin.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    },
+    child: Text(
+      'Forgot password?',
+      style: AppTextStyles.caption.copyWith(
+        color: AppColorsDark.textSecondary,
+      ),
+    ),
+  ),
+),
+                     
+                        
+
+                          
                         const SizedBox(height: AppSpacing.spaceMd),
                         SizedBox(
                           height: AppSizes.tapMin + 4,

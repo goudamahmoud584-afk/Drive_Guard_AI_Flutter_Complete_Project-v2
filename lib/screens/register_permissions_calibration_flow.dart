@@ -488,13 +488,25 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const CalibrationScreen(),
-                      ),
-                    );
-                  },
+                 
+                 onPressed: () {
+                    if (!_locationAllowed) {
+                     ScaffoldMessenger.of(context).showSnackBar(
+                     const SnackBar(
+                       content: Text('Please enable location first to continue.'),
+                          ),
+                                );
+                                     return;
+                                }
+
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => const CalibrationScreen(),
+    ),
+  );
+    },
+
+                  
                   child: Text(
                     'Continue',
                     style: AppTextStyles.bodyStrong.copyWith(

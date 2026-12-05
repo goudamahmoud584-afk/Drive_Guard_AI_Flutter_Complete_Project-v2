@@ -370,6 +370,7 @@ class LiveMonitoringWarningScreen extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.spaceLg),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const SizedBox(height: 4),
                   Column(
@@ -403,7 +404,7 @@ class LiveMonitoringWarningScreen extends StatelessWidget {
                             width: 14,
                             height: 14,
                             colorFilter: const ColorFilter.mode(
-                              AppColorsDark.dangerDefault,
+                              Color.fromARGB(255, 244, 2, 43),
                               BlendMode.srcIn,
                             ),
                           ),
