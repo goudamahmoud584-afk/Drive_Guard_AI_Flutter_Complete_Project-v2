@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -16,6 +19,7 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController =
       TextEditingController(text: 'Omar Khaled');
   final TextEditingController _emailController =
@@ -29,145 +33,209 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _agreedToTerms = true;
 
   @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    _inviteController.dispose();
+    super.dispose();
+  }
+
+  void _submitRegistration() {
+    final isFormValid = _formKey.currentState?.validate() ?? false;
+    if (!isFormValid) return;
+
+    if (!_agreedToTerms) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please agree to the Terms and Privacy Policy first.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VerifyPhoneScreen(
+          phoneNumber: _phoneController.text.trim(),
+          onVerified: () {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColorsDark.bgCanvas,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceLg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: AppSpacing.spaceMd),
-              GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                child: SvgPicture.asset(
-                  'assets/icons/ic_chevron_left.svg',
-                  width: 22,
-                  height: 22,
-                  colorFilter: const ColorFilter.mode(
-                    AppColorsDark.textPrimary,
-                    BlendMode.srcIn,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: AppSpacing.spaceMd),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: SvgPicture.asset(
+                    'assets/icons/ic_chevron_left.svg',
+                    width: 22,
+                    height: 22,
+                    colorFilter: const ColorFilter.mode(
+                      AppColorsDark.textPrimary,
+                      BlendMode.srcIn,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.spaceLg),
-              Text('Create account', style: AppTextStyles.headingH1),
-              const SizedBox(height: AppSpacing.spaceXs),
-              GestureDetector(
-                onTap: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                ),
-                child: RichText(
-                  text: TextSpan(
-                    style: AppTextStyles.bodySmall,
-                    children: const [
-                      TextSpan(text: 'Already have an account? '),
-                      TextSpan(
-                        text: 'Sign in',
-                        style: TextStyle(
-                          color: AppColorsDark.textPrimary,
-                          fontWeight: FontWeight.w600,
+                const SizedBox(height: AppSpacing.spaceLg),
+                Text('Create account', style: AppTextStyles.headingH1),
+                const SizedBox(height: AppSpacing.spaceXs),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  ),
+                  child: RichText(
+                    text: TextSpan(
+                      style: AppTextStyles.bodySmall,
+                      children: const [
+                        TextSpan(text: 'Already have an account? '),
+                        TextSpan(
+                          text: 'Sign in',
+                          style: TextStyle(
+                            color: AppColorsDark.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.spaceLg),
+                _LabeledField(
+                  label: 'Full name',
+                  controller: _nameController,
+                  iconAsset: 'assets/icons/ic_user.svg',
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter your full name';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                _LabeledField(
+                  label: 'Email',
+                  controller: _emailController,
+                  iconAsset: 'assets/icons/ic_mail.svg',
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) {
+                      return 'Please enter your email';
+                    }
+                    if (!text.contains('@') || !text.contains('.')) {
+                      return 'Enter a valid email address';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                _LabeledField(
+                  label: 'Phone',
+                  controller: _phoneController,
+                  iconAsset: 'assets/icons/ic_smartphone.svg',
+                  keyboardType: TextInputType.phone,
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) {
+                      return 'Please enter your phone number';
+                    }
+                    final digitsOnly = text.replaceAll(RegExp(r'\D'), '');
+                    if (digitsOnly.length < 8) {
+                      return 'Enter a valid phone number';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                _LabeledField(
+                  label: 'Password',
+                  controller: _passwordController,
+                  iconAsset: 'assets/icons/ic_lock.svg',
+                  obscureText: true,
+                  validator: (value) {
+                    final text = value ?? '';
+                    if (text.trim().isEmpty) {
+                      return 'Please enter your password';
+                    }
+                    if (text.length < 6) {
+                      return 'Password must be at least 6 characters';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                _LabeledField(
+                  label: 'Company invite code (optional)',
+                  controller: _inviteController,
+                  iconAsset: 'assets/icons/ic_users.svg',
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: Checkbox(
+                        value: _agreedToTerms,
+                        onChanged: (val) =>
+                            setState(() => _agreedToTerms = val ?? false),
+                        activeColor: AppColorsDark.accentDefault,
+                        checkColor: AppColorsDark.textOnAccent,
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.spaceLg),
-              _LabeledField(
-                label: 'Full name',
-                controller: _nameController,
-                iconAsset: 'assets/icons/ic_user.svg',
-              ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              _LabeledField(
-                label: 'Email',
-                controller: _emailController,
-                iconAsset: 'assets/icons/ic_mail.svg',
-              ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              _LabeledField(
-                label: 'Phone',
-                controller: _phoneController,
-                iconAsset: 'assets/icons/ic_smartphone.svg',
-              ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              _LabeledField(
-                label: 'Password',
-                controller: _passwordController,
-                iconAsset: 'assets/icons/ic_lock.svg',
-                obscureText: true,
-              ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              _LabeledField(
-                label: 'Company invite code (optional)',
-                controller: _inviteController,
-                iconAsset: 'assets/icons/ic_users.svg',
-              ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: Checkbox(
-                      value: _agreedToTerms,
-                      onChanged: (val) =>
-                          setState(() => _agreedToTerms = val ?? false),
-                      activeColor: AppColorsDark.accentDefault,
-                      checkColor: AppColorsDark.textOnAccent,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.spaceSm),
-                  Expanded(
+                    const SizedBox(width: AppSpacing.spaceSm),
+                    Expanded(
+                      child: Text(
+                        'I agree to the Terms and Privacy Policy. Only trip summaries are shared, never video.',
+                        style: AppTextStyles.caption,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.spaceLg),
+                SizedBox(
+                  height: AppSizes.tapMin + 4,
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColorsDark.accentDefault,
+                      foregroundColor: AppColorsDark.textOnAccent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      elevation: 0,
+                    ),
+                    onPressed: _submitRegistration,
                     child: Text(
-                      'I agree to the Terms and Privacy Policy. Only trip summaries are shared, never video.',
-                      style: AppTextStyles.caption,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.spaceLg),
-              SizedBox(
-                height: AppSizes.tapMin + 4,
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColorsDark.accentDefault,
-                    foregroundColor: AppColorsDark.textOnAccent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    elevation: 0,
-                  ),
-                  onPressed: () {
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => VerifyPhoneScreen(
-        phoneNumber: _phoneController.text.trim(),
-        onVerified: () {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-          );
-        },
-      ),
-    ),
-  );
-},
-                   
-                 
-                  child: Text(
-                    'Create account',
-                    style: AppTextStyles.bodyStrong.copyWith(
-                      color: AppColorsDark.textOnAccent,
+                      'Create account',
+                      style: AppTextStyles.bodyStrong.copyWith(
+                        color: AppColorsDark.textOnAccent,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.spaceLg),
-            ],
+                const SizedBox(height: AppSpacing.spaceLg),
+              ],
+            ),
           ),
         ),
       ),
@@ -180,12 +248,16 @@ class _LabeledField extends StatelessWidget {
   final TextEditingController controller;
   final String iconAsset;
   final bool obscureText;
+  final TextInputType? keyboardType;
+  final String? Function(String?)? validator;
 
   const _LabeledField({
     required this.label,
     required this.controller,
     required this.iconAsset,
     this.obscureText = false,
+    this.keyboardType,
+    this.validator,
   });
 
   @override
@@ -195,36 +267,52 @@ class _LabeledField extends StatelessWidget {
       children: [
         Text(label, style: AppTextStyles.labelDefault),
         const SizedBox(height: AppSpacing.spaceXs),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColorsDark.bgSurface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: AppColorsDark.borderDefault),
+        TextFormField(
+          controller: controller,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          validator: validator,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: AppColorsDark.textPrimary,
           ),
-          child: TextField(
-            controller: controller,
-            obscureText: obscureText,
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColorsDark.textPrimary,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColorsDark.bgSurface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.spaceMd,
+              vertical: AppSpacing.spaceSm + 2,
             ),
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.spaceMd,
-                vertical: AppSpacing.spaceSm + 2,
-              ),
-              prefixIcon: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SvgPicture.asset(
-                  iconAsset,
-                  width: 16,
-                  height: 16,
-                  colorFilter: const ColorFilter.mode(
-                    AppColorsDark.textSecondary,
-                    BlendMode.srcIn,
-                  ),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SvgPicture.asset(
+                iconAsset,
+                width: 16,
+                height: 16,
+                colorFilter: const ColorFilter.mode(
+                  AppColorsDark.textSecondary,
+                  BlendMode.srcIn,
                 ),
               ),
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColorsDark.accentDefault),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
             ),
           ),
         ),
@@ -241,11 +329,135 @@ class PermissionsScreen extends StatefulWidget {
   State<PermissionsScreen> createState() => _PermissionsScreenState();
 }
 
-class _PermissionsScreenState extends State<PermissionsScreen> {
+class _PermissionsScreenState extends State<PermissionsScreen>
+    with WidgetsBindingObserver {
+  bool _cameraAllowed = false;
   bool _locationAllowed = false;
+  bool _isRequesting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkAndRequestInitialPermissions();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshPermissionStatuses();
+    }
+  }
+
+  Future<void> _refreshPermissionStatuses() async {
+    final camStatus = await Permission.camera.status;
+    final locStatus = await Permission.locationWhenInUse.status;
+
+    if (!mounted) return;
+    setState(() {
+      _cameraAllowed = camStatus.isGranted;
+      _locationAllowed = locStatus.isGranted;
+    });
+  }
+
+  Future<void> _checkAndRequestInitialPermissions() async {
+    await _refreshPermissionStatuses();
+
+    if (!_cameraAllowed && mounted) {
+      final camResult = await Permission.camera.request();
+      if (!mounted) return;
+      setState(() {
+        _cameraAllowed = camResult.isGranted;
+      });
+    }
+  }
+
+  Future<void> _requestCameraPermission() async {
+    if (_isRequesting) return;
+    setState(() => _isRequesting = true);
+
+    try {
+      var status = await Permission.camera.status;
+      if (!status.isGranted) {
+        status = await Permission.camera.request();
+      }
+
+      if (!mounted) return;
+      if (status.isPermanentlyDenied) {
+        setState(() => _cameraAllowed = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Camera permission is permanently denied. Enable it in Settings.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: openAppSettings,
+            ),
+          ),
+        );
+      } else {
+        setState(() => _cameraAllowed = status.isGranted);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRequesting = false);
+      }
+    }
+  }
+
+  Future<void> _requestLocationPermission() async {
+    if (_isRequesting) return;
+    setState(() => _isRequesting = true);
+
+    try {
+      var status = await Permission.locationWhenInUse.status;
+      if (!status.isGranted) {
+        status = await Permission.locationWhenInUse.request();
+      }
+
+      if (!mounted) return;
+
+      if (status.isGranted) {
+        setState(() => _locationAllowed = true);
+      } else if (status.isPermanentlyDenied) {
+        setState(() => _locationAllowed = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Location permission is permanently denied. Please enable it in App Settings.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: openAppSettings,
+            ),
+          ),
+        );
+      } else {
+        setState(() => _locationAllowed = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location permission is required to continue.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRequesting = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bool canContinue = _cameraAllowed && _locationAllowed;
+
     return Scaffold(
       backgroundColor: AppColorsDark.bgCanvas,
       body: SafeArea(
@@ -270,7 +482,11 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                 decoration: BoxDecoration(
                   color: AppColorsDark.bgSurface,
                   borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(color: AppColorsDark.safeSolid),
+                  border: Border.all(
+                    color: _cameraAllowed
+                        ? AppColorsDark.safeSolid
+                        : AppColorsDark.borderDefault,
+                  ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,36 +512,52 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                             style: AppTextStyles.caption,
                           ),
                           const SizedBox(height: AppSpacing.spaceSm),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColorsDark.safeSubtle,
-                              borderRadius: BorderRadius.circular(AppRadius.full),
-                              border: Border.all(color: AppColorsDark.safeSolid),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Allowed',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColorsDark.safeDefault,
-                                  ),
+                          GestureDetector(
+                            onTap: _cameraAllowed ? null : _requestCameraPermission,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _cameraAllowed
+                                    ? AppColorsDark.safeSubtle
+                                    : AppColorsDark.warningSubtle,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.full),
+                                border: Border.all(
+                                  color: _cameraAllowed
+                                      ? AppColorsDark.safeSolid
+                                      : AppColorsDark.warningSolid,
                                 ),
-                                const SizedBox(width: 4),
-                                SvgPicture.asset(
-                                  'assets/icons/ic_check_circle.svg',
-                                  width: 12,
-                                  height: 12,
-                                  colorFilter: const ColorFilter.mode(
-                                    AppColorsDark.safeDefault,
-                                    BlendMode.srcIn,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _cameraAllowed ? 'Allowed' : 'Allow camera',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: _cameraAllowed
+                                          ? AppColorsDark.safeDefault
+                                          : AppColorsDark.warningDefault,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  SvgPicture.asset(
+                                    _cameraAllowed
+                                        ? 'assets/icons/ic_check_circle.svg'
+                                        : 'assets/icons/ic_alert_triangle.svg',
+                                    width: 12,
+                                    height: 12,
+                                    colorFilter: ColorFilter.mode(
+                                      _cameraAllowed
+                                          ? AppColorsDark.safeDefault
+                                          : AppColorsDark.warningDefault,
+                                      BlendMode.srcIn,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -382,7 +614,8 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                               color: _locationAllowed
                                   ? AppColorsDark.safeSubtle
                                   : AppColorsDark.warningSubtle,
-                              borderRadius: BorderRadius.circular(AppRadius.full),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.full),
                               border: Border.all(
                                 color: _locationAllowed
                                     ? AppColorsDark.safeSolid
@@ -425,7 +658,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
               ),
               const SizedBox(height: AppSpacing.spaceMd),
               GestureDetector(
-                onTap: () => setState(() => _locationAllowed = true),
+                onTap: _requestLocationPermission,
                 child: Container(
                   height: AppSizes.tapMin,
                   width: double.infinity,
@@ -447,7 +680,10 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.spaceXs),
-                      Text('Allow location', style: AppTextStyles.labelDefault),
+                      Text(
+                        _isRequesting ? 'Requesting...' : 'Allow location',
+                        style: AppTextStyles.labelDefault,
+                      ),
                     ],
                   ),
                 ),
@@ -477,10 +713,10 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _locationAllowed
+                    backgroundColor: canContinue
                         ? AppColorsDark.accentDefault
                         : AppColorsDark.bgRaised,
-                    foregroundColor: _locationAllowed
+                    foregroundColor: canContinue
                         ? AppColorsDark.textOnAccent
                         : AppColorsDark.textSecondary,
                     shape: RoundedRectangleBorder(
@@ -488,29 +724,35 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                     ),
                     elevation: 0,
                   ),
-                 
-                 onPressed: () {
+                  onPressed: () async {
+                    if (!_cameraAllowed) {
+                      await _requestCameraPermission();
+                      if (!_cameraAllowed) return;
+                    }
+
                     if (!_locationAllowed) {
-                     ScaffoldMessenger.of(context).showSnackBar(
-                     const SnackBar(
-                       content: Text('Please enable location first to continue.'),
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Please enable location first to continue.',
                           ),
-                                );
-                                     return;
-                                }
+                        ),
+                      );
+                      return;
+                    }
 
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => const CalibrationScreen(),
-    ),
-  );
-    },
-
-                  
+                    if (!context.mounted) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const CalibrationScreen(),
+                      ),
+                    );
+                  },
                   child: Text(
                     'Continue',
                     style: AppTextStyles.bodyStrong.copyWith(
-                      color: _locationAllowed
+                      color: canContinue
                           ? AppColorsDark.textOnAccent
                           : const Color.fromARGB(255, 175, 182, 176),
                     ),
@@ -527,12 +769,182 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
 }
 
 // 07 Calibration Screen
-class CalibrationScreen extends StatelessWidget {
+class CalibrationScreen extends StatefulWidget {
   const CalibrationScreen({super.key});
 
   @override
+  State<CalibrationScreen> createState() => _CalibrationScreenState();
+}
+
+class _CalibrationScreenState extends State<CalibrationScreen> {
+  CameraController? _cameraController;
+  Future<void>? _initializeCameraFuture;
+  String? _cameraError;
+
+  Timer? _countdownTimer;
+  int _secondsLeft = 4;
+  static const int _totalSeconds = 4;
+  bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeCameraFuture = _initFrontCamera();
+    _startCalibrationTimer();
+  }
+
+  Future<void> _initFrontCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _cameraError = 'No camera available on this device.';
+        });
+        return;
+      }
+
+      final frontCamera = cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+
+      final controller = CameraController(
+        frontCamera,
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
+      );
+
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+
+      setState(() {
+        _cameraController = controller;
+      });
+    } on CameraException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cameraError = e.description ?? 'Unable to access front camera.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cameraError = 'Failed to initialize camera.';
+      });
+    }
+  }
+
+  void _startCalibrationTimer() {
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_secondsLeft > 1) {
+        setState(() => _secondsLeft--);
+      } else {
+        setState(() => _secondsLeft = 0);
+        timer.cancel();
+        _goToDashboard();
+      }
+    });
+  }
+
+  void _goToDashboard() {
+    if (_navigated || !mounted) return;
+    _navigated = true;
+    _countdownTimer?.cancel();
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const MainDashboardShell()),
+      (route) => false,
+    );
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _cameraController?.dispose();
+    super.dispose();
+  }
+
+  Widget _buildCameraPreviewBox() {
+    return FutureBuilder<void>(
+      future: _initializeCameraFuture,
+      builder: (context, snapshot) {
+        final isReady = _cameraController != null &&
+            _cameraController!.value.isInitialized &&
+            snapshot.connectionState == ConnectionState.done;
+
+        if (isReady) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            child: SizedBox(
+              height: 230,
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: _cameraController!.value.previewSize?.height ?? 1,
+                  height: _cameraController!.value.previewSize?.width ?? 1,
+                  child: CameraPreview(_cameraController!),
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (_cameraError != null) {
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'assets/images/face_guide_aligned@3x.png',
+                height: 170,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(height: AppSpacing.spaceXs),
+              Text(
+                _cameraError!,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColorsDark.dangerDefault,
+                ),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              'assets/images/face_guide_aligned@3x.png',
+              height: 190,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(height: AppSpacing.spaceXs),
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    const double progress = 0.60;
+    final elapsed = _totalSeconds - _secondsLeft;
+    final double progress = (elapsed / _totalSeconds).clamp(0.0, 1.0);
+    final int progressPercent = (progress * 100).round();
 
     return Scaffold(
       backgroundColor: AppColorsDark.bgCanvas,
@@ -579,16 +991,16 @@ class CalibrationScreen extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Image.asset(
-                      'assets/images/face_guide_aligned@3x.png',
-                      height: 230,
-                      fit: BoxFit.contain,
-                    ),
+                    _buildCameraPreviewBox(),
                     const SizedBox(height: AppSpacing.spaceMd),
                     Text(
-                      'Hold still · face found',
+                      _cameraError != null
+                          ? 'Camera unavailable'
+                          : 'Hold still · face found',
                       style: AppTextStyles.labelDefault.copyWith(
-                        color: AppColorsDark.safeDefault,
+                        color: _cameraError != null
+                            ? AppColorsDark.warningDefault
+                            : AppColorsDark.safeDefault,
                       ),
                     ),
                   ],
@@ -600,7 +1012,7 @@ class CalibrationScreen extends StatelessWidget {
                 children: [
                   Text('Learning your face', style: AppTextStyles.labelDefault),
                   Text(
-                    '60%',
+                    '$progressPercent%',
                     style: AppTextStyles.labelDefault.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -632,16 +1044,9 @@ class CalibrationScreen extends StatelessWidget {
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(
-                        builder: (_) => const MainDashboardShell(),
-                      ),
-                      (route) => false,
-                    );
-                  },
+                  onPressed: _goToDashboard,
                   child: Text(
-                    'Calibrating... 4 s left ',
+                    'Calibrating... $_secondsLeft s left ',
                     style: AppTextStyles.bodyStrong.copyWith(
                       color: const Color.fromARGB(255, 7, 7, 7),
                     ),

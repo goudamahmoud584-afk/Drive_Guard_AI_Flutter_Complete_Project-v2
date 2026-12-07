@@ -6,8 +6,6 @@ import '../theme/app_text_styles.dart';
 import '../widgets/drive_guard_header_logo.dart';
 import 'register_permissions_calibration_flow.dart';
 
-
-
 class OnboardingFlowScreen extends StatefulWidget {
   const OnboardingFlowScreen({super.key});
 
@@ -25,13 +23,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
       curve: Curves.easeOutCubic,
     );
   }
-void _openLogin() {
-  Navigator.of(context).pushReplacement(
-    MaterialPageRoute(builder: (_) => const LoginScreen()),
-  );
-}
 
-
+  void _openLogin() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -521,12 +518,31 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>  {
+class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController =
       TextEditingController(text: 'omar.khaled@nilefleet.com');
   final TextEditingController _passwordController =
       TextEditingController(text: '••••••••••••');
-     
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _submitLogin() {
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (!isValid) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>  PermissionsScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -544,7 +560,6 @@ class _LoginScreenState extends State<LoginScreen>  {
                 Image.asset(
                   'assets/images/login_road_background@3x.png',
                   fit: BoxFit.cover,
-                  
                 ),
                 Positioned(
                   top: 180,
@@ -559,7 +574,9 @@ class _LoginScreenState extends State<LoginScreen>  {
                       decoration: BoxDecoration(
                         color: AppColorsDark.bgSurface.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(AppRadius.full),
-                        border: Border.all(color: const Color.fromARGB(231, 9, 9, 9)),
+                        border: Border.all(
+                          color: const Color.fromARGB(231, 9, 9, 9),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -601,135 +618,157 @@ class _LoginScreenState extends State<LoginScreen>  {
                     decoration: BoxDecoration(
                       color: AppColorsDark.bgSurface,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
-                      border: Border.all(color: const Color.fromARGB(225, 14, 14, 14)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Welcome back', style: AppTextStyles.headingH2),
-                        const SizedBox(height: AppSpacing.space2xs),
-                        Text(
-                          'Sign in to start monitoring your trips.',
-                          style: AppTextStyles.bodySmall,
-                        ),
-                        const SizedBox(height: AppSpacing.spaceLg),
-                        Text('Email', style: AppTextStyles.labelDefault),
-                        const SizedBox(height: AppSpacing.spaceXs),
-                        _AppInputField(
-                          controller: _emailController,
-                          prefixIconAsset: 'assets/icons/ic_mail.svg',
-                        ),
-                        const SizedBox(height: AppSpacing.spaceMd),
-                        Text('Password', style: AppTextStyles.labelDefault),
-                        const SizedBox(height: AppSpacing.spaceXs),
-                        _AppInputField(
-                          controller: _passwordController,
-                          prefixIconAsset: 'assets/icons/ic_lock.svg',
-                          obscureText: true,
-                        ),
-                        const SizedBox(height: AppSpacing.spaceSm),
-                        Align(
-  alignment: Alignment.centerRight,
-  child: GestureDetector(
-    onTap: () {
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF1C1F26),
-          
-          title: const Text(
-            'Forgot password?',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: const Text(
-            'A password reset link will be sent to your email, or contact your fleet admin.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-    },
-    child: Text(
-      'Forgot password?',
-      style: AppTextStyles.caption.copyWith(
-        color: AppColorsDark.textSecondary,
-      ),
-    ),
-  ),
-),
-                     
-                        
-
-                          
-                        const SizedBox(height: AppSpacing.spaceMd),
-                        SizedBox(
-                          height: AppSizes.tapMin + 4,
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColorsDark.accentDefault,
-                              foregroundColor: AppColorsDark.textOnAccent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                              ),
-                              elevation: 0,
-                            ),
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const PermissionsScreen(),
-                                ),
-                              );
-                            },
-                            child: Text(
-                              'Sign in',
-                              style: AppTextStyles.bodyStrong.copyWith(
-                                color: AppColorsDark.textOnAccent,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.spaceLg),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const RegisterScreen(),
-                        ),
-                      );
-                    },
-                    child: RichText(
-                      text: TextSpan(
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColorsDark.textSecondary,
-                        ),
-                        children: const [
-                          TextSpan(text: "Don't have an account? "),
-                          TextSpan(
-                            text: 'Create one',
-                            style: TextStyle(
-                              color: AppColorsDark.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                      border: Border.all(
+                        color: const Color.fromARGB(225, 14, 14, 14),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.spaceXs),
-                  Text(
-                    'By signing in you agree to our Terms and Privacy Policy.',
-                    style: AppTextStyles.caption.copyWith(
-                      fontSize: 11,
-                      color: AppColorsDark.textSecondary.withValues(alpha: 0.75),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Welcome back', style: AppTextStyles.headingH2),
+                          const SizedBox(height: AppSpacing.space2xs),
+                          Text(
+                            'Sign in to start monitoring your trips.',
+                            style: AppTextStyles.bodySmall,
+                          ),
+                          const SizedBox(height: AppSpacing.spaceLg),
+                          Text('Email', style: AppTextStyles.labelDefault),
+                          const SizedBox(height: AppSpacing.spaceXs),
+                          _AppInputField(
+                            controller: _emailController,
+                            prefixIconAsset: 'assets/icons/ic_mail.svg',
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (text.isEmpty) {
+                                return 'Please enter your email';
+                              }
+                              if (!text.contains('@') || !text.contains('.')) {
+                                return 'Enter a valid email address';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.spaceMd),
+                          Text('Password', style: AppTextStyles.labelDefault),
+                          const SizedBox(height: AppSpacing.spaceXs),
+                          _AppInputField(
+                            controller: _passwordController,
+                            prefixIconAsset: 'assets/icons/ic_lock.svg',
+                            obscureText: true,
+                            validator: (value) {
+                              final text = value ?? '';
+                              if (text.trim().isEmpty) {
+                                return 'Please enter your password';
+                              }
+                              if (text.length < 6) {
+                                return 'Password must be at least 6 characters';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.spaceSm),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: GestureDetector(
+                              onTap: () {
+                                showDialog(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    backgroundColor: const Color(0xFF1C1F26),
+                                    title: const Text(
+                                      'Forgot password?',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                    content: const Text(
+                                      'A password reset link will be sent to your email, or contact your fleet admin.',
+                                      style: TextStyle(color: Colors.white70),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('OK'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              child: Text(
+                                'Forgot password?',
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColorsDark.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.spaceMd),
+                          SizedBox(
+                            height: AppSizes.tapMin + 4,
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColorsDark.accentDefault,
+                                foregroundColor: AppColorsDark.textOnAccent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md),
+                                ),
+                                elevation: 0,
+                              ),
+                              onPressed: _submitLogin,
+                              child: Text(
+                                'Sign in',
+                                style: AppTextStyles.bodyStrong.copyWith(
+                                  color: AppColorsDark.textOnAccent,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.spaceLg),
+                          Center(
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>  RegisterScreen(),
+                                  ),
+                                );
+                              },
+                              child: RichText(
+                                text: TextSpan(
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColorsDark.textSecondary,
+                                  ),
+                                  children: const [
+                                    TextSpan(text: "Don't have an account? "),
+                                    TextSpan(
+                                      text: 'Create one',
+                                      style: TextStyle(
+                                        color: AppColorsDark.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.spaceXs),
+                          Center(
+                            child: Text(
+                              'By signing in you agree to our Terms and Privacy Policy.',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.caption.copyWith(
+                                fontSize: 11,
+                                color: AppColorsDark.textSecondary
+                                    .withValues(alpha: 0.75),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.spaceSm),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.spaceLg),
@@ -747,45 +786,62 @@ class _AppInputField extends StatelessWidget {
   final TextEditingController controller;
   final String prefixIconAsset;
   final bool obscureText;
+  final String? Function(String?)? validator;
 
   const _AppInputField({
     required this.controller,
     required this.prefixIconAsset,
     this.obscureText = false,
+    this.validator,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColorsDark.bgRaised,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColorsDark.borderDefault),
+    return TextFormField(
+      controller: controller,
+      obscureText: obscureText,
+      validator: validator,
+      style: AppTextStyles.bodySmall.copyWith(
+        color: AppColorsDark.textPrimary,
       ),
-      child: TextField(
-        controller: controller,
-        obscureText: obscureText,
-        style: AppTextStyles.bodySmall.copyWith(
-          color: AppColorsDark.textPrimary,
+      decoration: InputDecoration(
+        filled: true,
+        fillColor: AppColorsDark.bgRaised,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.spaceMd,
+          vertical: AppSpacing.spaceSm + 2,
         ),
-        decoration: InputDecoration(
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.spaceMd,
-            vertical: AppSpacing.spaceSm + 2,
-          ),
-          prefixIcon: Padding(
-            padding: const EdgeInsets.all(12),
-            child: SvgPicture.asset(
-              prefixIconAsset,
-              width: 16,
-              height: 16,
-              colorFilter: const ColorFilter.mode(
-                AppColorsDark.textSecondary,
-                BlendMode.srcIn,
-              ),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.all(12),
+          child: SvgPicture.asset(
+            prefixIconAsset,
+            width: 16,
+            height: 16,
+            colorFilter: const ColorFilter.mode(
+              AppColorsDark.textSecondary,
+              BlendMode.srcIn,
             ),
           ),
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColorsDark.accentDefault),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
         ),
       ),
     );
