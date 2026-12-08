@@ -4,10 +4,238 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import 'dart:async';
+import 'package:geolocator/geolocator.dart';
+class TripTimerController {
+  static final Stopwatch _stopwatch = Stopwatch();
+
+  static Timer? _timer;
+
+  static StreamSubscription<Position>? _positionSubscription;
+
+  static DateTime? startedAt;
+  static DateTime? endedAt;
+
+  static Position? _lastPosition;
+
+  static double _totalDistanceMeters = 0;
+
+  static final ValueNotifier<int> elapsedSeconds =
+      ValueNotifier<int>(0);
+
+  static final ValueNotifier<double> distanceKm =
+      ValueNotifier<double>(0);
+
+  static Future<void> start() async {
+    _timer?.cancel();
+
+    final oldSubscription = _positionSubscription;
+    _positionSubscription = null;
+
+    if (oldSubscription != null) {
+      await oldSubscription.cancel();
+    }
+
+    _stopwatch.reset();
+    _stopwatch.start();
+
+    startedAt = DateTime.now();
+    endedAt = null;
+
+    elapsedSeconds.value = 0;
+    distanceKm.value = 0;
+
+    _totalDistanceMeters = 0;
+    _lastPosition = null;
+
+    _timer = Timer.periodic(
+  const Duration(seconds: 1),
+  (timer) async {
+        elapsedSeconds.value =
+            _stopwatch.elapsed.inSeconds;
+      },
+    );
+
+    await startTracking();
+  }
+
+  static Future<void> startTracking() async {
+    try {
+      bool serviceEnabled =
+          await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        return;
+      }
+
+      LocationPermission permission =
+          await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+
+      const locationSettings = LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      );
+
+      _positionSubscription =
+          Geolocator.getPositionStream(
+        locationSettings: locationSettings,
+      ).listen(
+        (Position position) {
+          if (position.accuracy > 25) {
+            return;
+          }
+
+          final previous = _lastPosition;
+          _lastPosition = position;
+
+          if (previous == null) {
+            return;
+          }
+
+          final distance = Geolocator.distanceBetween(
+            previous.latitude,
+            previous.longitude,
+            position.latitude,
+            position.longitude,
+          );
+
+          // تجاهل حركة GPS الوهمية الصغيرة
+          if (distance < 3) {
+            return;
+          }
+
+          // تجاهل القفزات غير المنطقية
+          final timeDifference = position.timestamp
+              .difference(previous.timestamp)
+              .inMilliseconds;
+
+          if (timeDifference > 0) {
+            final speed = distance /
+                (timeDifference / 1000);
+
+            final speedKmh = speed * 3.6;
+
+if (speedKmh > 120) {
+  return;
+}
+          }
+
+          _totalDistanceMeters += distance;
+
+          distanceKm.value =
+              _totalDistanceMeters / 1000;
+        },
+        onError: (error) {
+          debugPrint('GPS Error: $error');
+        },
+      );
+    } catch (e) {
+      debugPrint('Location Error: $e');
+    }
+  }
+
+  static void stop() {
+    _stopwatch.stop();
+
+    endedAt = DateTime.now();
+
+    _timer?.cancel();
+
+    _timer = null;
+
+    final subscription = _positionSubscription;
+    _positionSubscription = null;
+
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+
+    elapsedSeconds.value =
+        _stopwatch.elapsed.inSeconds;
+  }
+
+  static String formatClock(DateTime? date) {
+    if (date == null) return '--:--';
+
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '$hour:$minute';
+  }
+
+  static String get durationText {
+    return format(elapsedSeconds.value);
+  }
+
+  static String format(int seconds) {
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    final secs = seconds % 60;
+
+    return '${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${secs.toString().padLeft(2, '0')}';
+  }
+}
 
 // 09 Start Trip · Countdown
-class StartTripCountdownScreen extends StatelessWidget {
+class StartTripCountdownScreen extends StatefulWidget {
   const StartTripCountdownScreen({super.key});
+
+  @override
+  State<StartTripCountdownScreen> createState() =>
+      _StartTripCountdownScreenState();
+}
+
+class _StartTripCountdownScreenState
+    extends State<StartTripCountdownScreen> {
+  int _countdown = 3;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_countdown > 1) {
+        setState(() {
+          _countdown--;
+        });
+      } else {
+  timer.cancel();
+
+  await TripTimerController.start();
+
+if (!mounted) return;
+
+Navigator.of(context).pushReplacement(
+  MaterialPageRoute(
+    builder: (_) => const LiveMonitoringSafeScreen(),
+  ),
+);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +243,9 @@ class StartTripCountdownScreen extends StatelessWidget {
       backgroundColor: AppColorsDark.bgCanvas,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceLg),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.spaceLg,
+          ),
           child: Column(
             children: [
               const Spacer(),
@@ -26,22 +256,13 @@ class StartTripCountdownScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.spaceMd),
-              GestureDetector(
-                onTap: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(
-                      builder: (_) => const LiveMonitoringSafeScreen(),
-                    ),
-                  );
-                },
-                child: const Text(
-                  '3',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 96,
-                    color: AppColorsDark.textPrimary,
-                  ),
+              Text(
+                '$_countdown',
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 96,
+                  color: AppColorsDark.textPrimary,
                 ),
               ),
               const SizedBox(height: AppSpacing.spaceMd),
@@ -85,7 +306,10 @@ class StartTripCountdownScreen extends StatelessWidget {
                     ),
                   ),
                   onPressed: () => Navigator.of(context).pop(),
-                  child: Text('Cancel', style: AppTextStyles.bodyStrong),
+                  child: Text(
+                    'Cancel',
+                    style: AppTextStyles.bodyStrong,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.spaceLg),
@@ -111,12 +335,14 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
             flex: 6,
             child: GestureDetector(
               onTap: () {
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(
-                    builder: (_) => const LiveMonitoringWarningScreen(),
-                  ),
-                );
-              },
+  TripTimerController.stop();
+
+  Navigator.of(context).pushReplacement(
+    MaterialPageRoute(
+      builder: (_) => const TripSummaryScreen(),
+    ),
+  );
+},
               child: Container(
                 width: double.infinity,
                 color: AppColorsDark.safeSolid,
@@ -209,19 +435,30 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   Column(
                     children: [
-                      Text('TRIP TIME', style: AppTextStyles.overline),
-                      const SizedBox(height: 4),
-                      Text('00:24:37', style: AppTextStyles.displayTimer),
-                    ],
+  Text('TRIP TIME', style: AppTextStyles.overline),
+  const SizedBox(height: 4),
+  ValueListenableBuilder<int>(
+    valueListenable: TripTimerController.elapsedSeconds,
+    builder: (context, seconds, child) {
+      return Text(
+        TripTimerController.format(seconds),
+        style: AppTextStyles.displayTimer,
+      );
+    },
+  ),
+],
                   ),
                   GestureDetector(
                     onTap: () {
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const StopTripHoldScreen(),
-                        ),
-                      );
-                    },
+  // Stop timer and save trip end time
+  TripTimerController.stop();
+
+  Navigator.of(context).pushReplacement(
+    MaterialPageRoute(
+      builder: (_) => const TripSummaryScreen(),
+    ),
+  );
+},
                     child: Container(
                       height: AppSizes.tapMin + 4,
                       width: double.infinity,
@@ -377,17 +614,27 @@ class LiveMonitoringWarningScreen extends StatelessWidget {
                     children: [
                       Text('TRIP TIME', style: AppTextStyles.overline),
                       const SizedBox(height: 4),
-                      Text('00:24:37', style: AppTextStyles.displayTimer),
+                      ValueListenableBuilder<int>(
+  valueListenable: TripTimerController.elapsedSeconds,
+  builder: (context, seconds, child) {
+    return Text(
+      TripTimerController.format(seconds),
+      style: AppTextStyles.displayTimer,
+    );
+  },
+),
                     ],
                   ),
                   GestureDetector(
                     onTap: () {
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const StopTripHoldScreen(),
-                        ),
-                      );
-                    },
+  TripTimerController.stop();
+
+  Navigator.of(context).pushReplacement(
+    MaterialPageRoute(
+      builder: (_) => const TripSummaryScreen(),
+    ),
+  );
+},
                     child: Container(
                       height: AppSizes.tapMin + 4,
                       width: double.infinity,
@@ -719,10 +966,15 @@ class StopTripHoldScreen extends StatelessWidget {
                 style: AppTextStyles.bodySmall,
               ),
               const Spacer(),
-              Text(
-                'Trip time 00:38:12',
-                style: AppTextStyles.caption,
-              ),
+             ValueListenableBuilder<int>(
+  valueListenable: TripTimerController.elapsedSeconds,
+  builder: (context, seconds, child) {
+    return Text(
+      'Trip time ${TripTimerController.format(seconds)}',
+      style: AppTextStyles.caption,
+    );
+  },
+),
               const SizedBox(height: AppSpacing.spaceLg),
             ],
           ),
@@ -767,9 +1019,9 @@ class TripSummaryScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Today, 08:42 – 09:20 · Nasr City → New Cairo',
-                style: AppTextStyles.caption,
-              ),
+  'Today, ${TripTimerController.formatClock(TripTimerController.startedAt)} – ${TripTimerController.formatClock(TripTimerController.endedAt)} · Nasr City → New Cairo',
+  style: AppTextStyles.caption,
+),
               const SizedBox(height: AppSpacing.spaceLg),
               Center(
                 child: Column(
@@ -859,20 +1111,39 @@ class TripSummaryScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.spaceLg),
               Row(
-                children: const [
-                  Expanded(
-                    child: _SummaryMetricBox(value: '38 min', label: 'Duration'),
-                  ),
-                  SizedBox(width: AppSpacing.spaceXs),
-                  Expanded(
-                    child: _SummaryMetricBox(value: '24 km', label: 'Distance'),
-                  ),
-                  SizedBox(width: AppSpacing.spaceXs),
-                  Expanded(
-                    child: _SummaryMetricBox(value: '3', label: 'Alerts'),
-                  ),
-                ],
-              ),
+  children: [
+    Expanded(
+      child: ValueListenableBuilder<int>(
+        valueListenable: TripTimerController.elapsedSeconds,
+        builder: (context, seconds, child) {
+          return _SummaryMetricBox(
+            value: TripTimerController.format(seconds),
+            label: 'Duration',
+          );
+        },
+      ),
+    ),
+    const SizedBox(width: AppSpacing.spaceXs),
+    Expanded(
+  child: ValueListenableBuilder<double>(
+    valueListenable: TripTimerController.distanceKm,
+    builder: (context, distance, child) {
+      return _SummaryMetricBox(
+        value: '${distance.toStringAsFixed(2)} km',
+        label: 'Distance',
+      );
+    },
+  ),
+),
+    const SizedBox(width: AppSpacing.spaceXs),
+    const Expanded(
+      child: _SummaryMetricBox(
+        value: '3',
+        label: 'Alerts',
+      ),
+    ),
+  ],
+),
               const SizedBox(height: AppSpacing.spaceMd),
               Container(
                 padding: const EdgeInsets.all(AppSpacing.spaceMd),
@@ -907,13 +1178,15 @@ class TripSummaryScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.spaceMd),
               Text('Timeline', style: AppTextStyles.bodyStrong),
               const SizedBox(height: AppSpacing.spaceSm),
-              const _TimelineRow(
-                time: '08:42',
-                iconAsset: 'assets/icons/ic_play.svg',
-                iconColor: AppColorsDark.textSecondary,
-                title: 'Trip started',
-                subtitle: 'Nasr City',
-              ),
+              _TimelineRow(
+  time: TripTimerController.formatClock(
+    TripTimerController.startedAt,
+  ),
+  iconAsset: 'assets/icons/ic_play.svg',
+  iconColor: AppColorsDark.textSecondary,
+  title: 'Trip started',
+  subtitle: 'Nasr City',
+),
               const _TimelineRow(
                 time: '08:57',
                 iconAsset: 'assets/icons/ic_eye_closed.svg',
@@ -935,13 +1208,15 @@ class TripSummaryScreen extends StatelessWidget {
                 title: 'Drowsiness',
                 subtitle: 'Head nodding · alarm played',
               ),
-              const _TimelineRow(
-                time: '09:20',
-                iconAsset: 'assets/icons/ic_check_circle.svg',
-                iconColor: AppColorsDark.safeDefault,
-                title: 'Trip ended',
-                subtitle: 'New Cairo · 38 min',
-              ),
+              _TimelineRow(
+  time: TripTimerController.formatClock(
+    TripTimerController.endedAt,
+  ),
+  iconAsset: 'assets/icons/ic_check_circle.svg',
+  iconColor: AppColorsDark.safeDefault,
+  title: 'Trip ended',
+  subtitle: 'New Cairo · ${TripTimerController.durationText}',
+),
               const SizedBox(height: AppSpacing.spaceMd),
               Container(
                 padding: const EdgeInsets.all(AppSpacing.spaceMd),

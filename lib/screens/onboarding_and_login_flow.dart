@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/drive_guard_header_logo.dart';
+import '../services/api_service.dart';
+
 import 'register_permissions_calibration_flow.dart';
 
 class OnboardingFlowScreen extends StatefulWidget {
   const OnboardingFlowScreen({super.key});
 
   @override
-  State<OnboardingFlowScreen> createState() => _OnboardingFlowScreenState();
+  State<OnboardingFlowScreen> createState() =>
+      _OnboardingFlowScreenState();
 }
 
 class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
@@ -26,8 +30,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
 
   void _openLogin() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      MaterialPageRoute(
+        builder: (_) => const LoginScreen(),
+      ),
     );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   @override
@@ -39,7 +51,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
           controller: _pageController,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            // 01 Onboarding · Stay alert
             _OnboardingStepLayout(
               showSkip: true,
               onSkip: _openLogin,
@@ -95,7 +106,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
               ),
             ),
 
-            // 02 Onboarding · Alerts
             _OnboardingStepLayout(
               showSkip: true,
               onSkip: _openLogin,
@@ -106,7 +116,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
               primaryButtonText: 'Next',
               onPrimaryPressed: () => _goToPage(2),
               centerVisual: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceLg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.spaceLg,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -181,7 +193,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
               ),
             ),
 
-            // 03 Onboarding · Privacy
             _OnboardingStepLayout(
               showSkip: false,
               activeIndex: 2,
@@ -194,7 +205,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
               bottomLinkActionText: 'Sign in',
               onBottomLinkTap: _openLogin,
               centerVisual: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceMd),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.spaceMd,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -222,12 +235,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                       decoration: BoxDecoration(
                         color: AppColorsDark.bgSurface,
                         borderRadius: BorderRadius.circular(AppRadius.lg),
-                        border: Border.all(color: AppColorsDark.borderDefault),
+                        border: Border.all(
+                          color: AppColorsDark.borderDefault,
+                        ),
                       ),
                       child: Column(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.all(AppSpacing.spaceMd),
+                            padding: const EdgeInsets.all(
+                              AppSpacing.spaceMd,
+                            ),
                             child: Row(
                               children: [
                                 SvgPicture.asset(
@@ -271,7 +288,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                             color: AppColorsDark.borderDefault,
                           ),
                           Padding(
-                            padding: const EdgeInsets.all(AppSpacing.spaceMd),
+                            padding: const EdgeInsets.all(
+                              AppSpacing.spaceMd,
+                            ),
                             child: Row(
                               children: [
                                 SvgPicture.asset(
@@ -356,10 +375,17 @@ class _OnboardingStepLayout extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DriveGuardHeaderLogo(showSkip: showSkip, onSkip: onSkip),
-        Expanded(child: Center(child: centerVisual)),
+        DriveGuardHeaderLogo(
+          showSkip: showSkip,
+          onSkip: onSkip,
+        ),
+        Expanded(
+          child: Center(child: centerVisual),
+        ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceLg),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.spaceLg,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -370,6 +396,7 @@ class _OnboardingStepLayout extends StatelessWidget {
               Row(
                 children: List.generate(3, (index) {
                   final bool isActive = index == activeIndex;
+
                   return Container(
                     margin: const EdgeInsets.only(right: 6),
                     width: isActive ? 22 : 8,
@@ -405,7 +432,8 @@ class _OnboardingStepLayout extends StatelessWidget {
                   ),
                 ),
               ),
-              if (bottomLinkPrefix != null && bottomLinkActionText != null) ...[
+              if (bottomLinkPrefix != null &&
+                  bottomLinkActionText != null) ...[
                 const SizedBox(height: AppSpacing.spaceMd),
                 Center(
                   child: GestureDetector(
@@ -441,6 +469,7 @@ class _OnboardingStepLayout extends StatelessWidget {
 
 class _RadarRing extends StatelessWidget {
   final double size;
+
   const _RadarRing({required this.size});
 
   @override
@@ -473,11 +502,16 @@ class _FloatingBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 6,
+      ),
       decoration: BoxDecoration(
         color: AppColorsDark.bgSurface,
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColorsDark.borderDefault),
+        border: Border.all(
+          color: AppColorsDark.borderDefault,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -485,7 +519,10 @@ class _FloatingBadge extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dotColor,
+            ),
           ),
           const SizedBox(width: 6),
           SvgPicture.asset(
@@ -510,7 +547,8 @@ class _FloatingBadge extends StatelessWidget {
   }
 }
 
-// 04 Login Screen
+// LOGIN SCREEN
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -520,10 +558,16 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController =
-      TextEditingController(text: 'omar.khaled@nilefleet.com');
+      TextEditingController(
+    text: 'omar.khaled@nilefleet.com',
+  );
+
   final TextEditingController _passwordController =
-      TextEditingController(text: '••••••••••••');
+      TextEditingController();
+
   final _formKey = GlobalKey<FormState>();
+
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -532,15 +576,46 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submitLogin() {
+  Future<void> _submitLogin() async {
     final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) return;
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>  PermissionsScreen(),
-      ),
-    );
+    if (!isValid || _isLoading) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await ApiService.login(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+
+      if (!mounted) return;
+
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PermissionsScreen(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -572,7 +647,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColorsDark.bgSurface.withValues(alpha: 0.92),
+                        color: AppColorsDark.bgSurface.withValues(
+                          alpha: 0.92,
+                        ),
                         borderRadius: BorderRadius.circular(AppRadius.full),
                         border: Border.all(
                           color: const Color.fromARGB(231, 9, 9, 9),
@@ -614,7 +691,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     margin: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.spaceMd,
                     ),
-                    padding: const EdgeInsets.all(AppSpacing.spaceLg),
+                    padding: const EdgeInsets.all(
+                      AppSpacing.spaceLg,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColorsDark.bgSurface,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
@@ -627,31 +706,51 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Welcome back', style: AppTextStyles.headingH2),
+                          Text(
+                            'Welcome back',
+                            style: AppTextStyles.headingH2,
+                          ),
                           const SizedBox(height: AppSpacing.space2xs),
                           Text(
                             'Sign in to start monitoring your trips.',
                             style: AppTextStyles.bodySmall,
                           ),
                           const SizedBox(height: AppSpacing.spaceLg),
-                          Text('Email', style: AppTextStyles.labelDefault),
+
+                          // EMAIL
+
+                          Text(
+                            'Email',
+                            style: AppTextStyles.labelDefault,
+                          ),
                           const SizedBox(height: AppSpacing.spaceXs),
                           _AppInputField(
                             controller: _emailController,
                             prefixIconAsset: 'assets/icons/ic_mail.svg',
                             validator: (value) {
                               final text = value?.trim() ?? '';
+
                               if (text.isEmpty) {
                                 return 'Please enter your email';
                               }
-                              if (!text.contains('@') || !text.contains('.')) {
+
+                              if (!text.contains('@') ||
+                                  !text.contains('.')) {
                                 return 'Enter a valid email address';
                               }
+
                               return null;
                             },
                           ),
+
                           const SizedBox(height: AppSpacing.spaceMd),
-                          Text('Password', style: AppTextStyles.labelDefault),
+
+                          // PASSWORD
+
+                          Text(
+                            'Password',
+                            style: AppTextStyles.labelDefault,
+                          ),
                           const SizedBox(height: AppSpacing.spaceXs),
                           _AppInputField(
                             controller: _passwordController,
@@ -659,16 +758,23 @@ class _LoginScreenState extends State<LoginScreen> {
                             obscureText: true,
                             validator: (value) {
                               final text = value ?? '';
+
                               if (text.trim().isEmpty) {
                                 return 'Please enter your password';
                               }
+
                               if (text.length < 6) {
                                 return 'Password must be at least 6 characters';
                               }
+
                               return null;
                             },
                           ),
+
                           const SizedBox(height: AppSpacing.spaceSm),
+
+                          // FORGOT PASSWORD
+
                           Align(
                             alignment: Alignment.centerRight,
                             child: GestureDetector(
@@ -676,18 +782,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                 showDialog(
                                   context: context,
                                   builder: (context) => AlertDialog(
-                                    backgroundColor: const Color(0xFF1C1F26),
+                                    backgroundColor:
+                                        const Color(0xFF1C1F26),
                                     title: const Text(
                                       'Forgot password?',
-                                      style: TextStyle(color: Colors.white),
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                      ),
                                     ),
                                     content: const Text(
                                       'A password reset link will be sent to your email, or contact your fleet admin.',
-                                      style: TextStyle(color: Colors.white70),
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                      ),
                                     ),
                                     actions: [
                                       TextButton(
-                                        onPressed: () => Navigator.pop(context),
+                                        onPressed: () =>
+                                            Navigator.pop(context),
                                         child: const Text('OK'),
                                       ),
                                     ],
@@ -702,36 +814,59 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+
                           const SizedBox(height: AppSpacing.spaceMd),
+
+                          // SIGN IN BUTTON
+
                           SizedBox(
                             height: AppSizes.tapMin + 4,
                             width: double.infinity,
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColorsDark.accentDefault,
-                                foregroundColor: AppColorsDark.textOnAccent,
+                                backgroundColor:
+                                    AppColorsDark.accentDefault,
+                                foregroundColor:
+                                    AppColorsDark.textOnAccent,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
                                 ),
                                 elevation: 0,
                               ),
-                              onPressed: _submitLogin,
-                              child: Text(
-                                'Sign in',
-                                style: AppTextStyles.bodyStrong.copyWith(
-                                  color: AppColorsDark.textOnAccent,
-                                ),
-                              ),
+                              onPressed: _isLoading
+                                  ? null
+                                  : _submitLogin,
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      'Sign in',
+                                      style: AppTextStyles.bodyStrong.copyWith(
+                                        color:
+                                            AppColorsDark.textOnAccent,
+                                      ),
+                                    ),
                             ),
                           ),
+
                           const SizedBox(height: AppSpacing.spaceLg),
+
+                          // REGISTER
+
                           Center(
                             child: GestureDetector(
                               onTap: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
-                                    builder: (_) =>  RegisterScreen(),
+                                    builder: (_) => RegisterScreen(),
                                   ),
                                 );
                               },
@@ -741,7 +876,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     color: AppColorsDark.textSecondary,
                                   ),
                                   children: const [
-                                    TextSpan(text: "Don't have an account? "),
+                                    TextSpan(
+                                      text: "Don't have an account? ",
+                                    ),
                                     TextSpan(
                                       text: 'Create one',
                                       style: TextStyle(
@@ -754,7 +891,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+
                           const SizedBox(height: AppSpacing.spaceXs),
+
                           Center(
                             child: Text(
                               'By signing in you agree to our Terms and Privacy Policy.',
@@ -766,6 +905,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+
                           const SizedBox(height: AppSpacing.spaceSm),
                         ],
                       ),
@@ -781,6 +921,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
+// APP INPUT FIELD
 
 class _AppInputField extends StatelessWidget {
   final TextEditingController controller;
@@ -825,23 +967,33 @@ class _AppInputField extends StatelessWidget {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+          borderSide: const BorderSide(
+            color: AppColorsDark.borderDefault,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColorsDark.borderDefault),
+          borderSide: const BorderSide(
+            color: AppColorsDark.borderDefault,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColorsDark.accentDefault),
+          borderSide: const BorderSide(
+            color: AppColorsDark.accentDefault,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
+          borderSide: const BorderSide(
+            color: AppColorsDark.dangerDefault,
+          ),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
+          borderSide: const BorderSide(
+            color: AppColorsDark.dangerDefault,
+          ),
         ),
       ),
     );
