@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -8,6 +9,8 @@ import '../widgets/drive_guard_header_logo.dart';
 import '../services/api_service.dart';
 
 import 'register_permissions_calibration_flow.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
 class OnboardingFlowScreen extends StatefulWidget {
   const OnboardingFlowScreen({super.key});
@@ -574,6 +577,139 @@ class _LoginScreenState extends State<LoginScreen> {
     _passwordController.dispose();
     super.dispose();
   }
+  Future<void> _openForgotPasswordDialog() async {
+    final emailController =
+        TextEditingController(text: _emailController.text);
+    final urlController = TextEditingController(
+      text: 'https://your-backend-domain.com/api/auth/forgot-password',
+    );
+    final formKey = GlobalKey<FormState>();
+    bool isSending = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isSending,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> submitReset() async {
+              if (!formKey.currentState!.validate()) return;
+
+              setDialogState(() => isSending = true);
+
+              try {
+                final response = await http.post(
+                  Uri.parse(urlController.text.trim()),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({'email': emailController.text.trim()}),
+                );
+
+                if (!mounted) return;
+
+                if (response.statusCode >= 200 && response.statusCode < 300) {
+                  Navigator.of(dialogContext).pop();
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Reset link sent to ${emailController.text.trim()}',
+                      ),
+                    ),
+                  );
+                } else {
+                  setDialogState(() => isSending = false);
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Request failed (status: ${response.statusCode})',
+                      ),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (!mounted) return;
+                setDialogState(() => isSending = false);
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(content: Text('Connection error: $e')),
+                );
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF1C1F26),
+              title: const Text(
+                'Forgot password?',
+                style: TextStyle(color: Colors.white),
+              ),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          hintText: 'name@example.com',
+                          hintStyle: TextStyle(color: Colors.white38),
+                        ),
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty || !text.contains('@')) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: urlController,
+                        keyboardType: TextInputType.url,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          labelText: 'Reset URL / Endpoint',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          hintText: 'https://.../forgot-password',
+                          hintStyle: TextStyle(color: Colors.white38),
+                        ),
+                        validator: (value) {
+                          final uri = Uri.tryParse((value ?? '').trim());
+                          if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+                            return 'Enter a valid URL';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isSending ? null : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSending ? null : submitReset,
+                  child: isSending
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Send'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   Future<void> _submitLogin() async {
     final isValid = _formKey.currentState?.validate() ?? false;
@@ -774,37 +910,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           // FORGOT PASSWORD
 
+
                           Align(
                             alignment: Alignment.centerRight,
                             child: GestureDetector(
-                              onTap: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (context) => AlertDialog(
-                                    backgroundColor:
-                                        const Color(0xFF1C1F26),
-                                    title: const Text(
-                                      'Forgot password?',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    content: const Text(
-                                      'A password reset link will be sent to your email, or contact your fleet admin.',
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                      ),
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context),
-                                        child: const Text('OK'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
+                              onTap: _openForgotPasswordDialog,
                               child: Text(
                                 'Forgot password?',
                                 style: AppTextStyles.caption.copyWith(
@@ -813,6 +923,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+                         
 
                           const SizedBox(height: AppSpacing.spaceMd),
 

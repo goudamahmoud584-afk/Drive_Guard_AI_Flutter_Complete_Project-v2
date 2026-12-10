@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/app_colors.dart';
@@ -234,46 +235,12 @@ class HomeScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                                    
-
-
-                   Transform.flip( 
-                       flipX: true,
-                       child: CircularProgressIndicator(
-                       value: 0.23,
-                       strokeWidth: 6,
-                       backgroundColor: AppColorsDark.bgRaised,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                       AppColorsDark.safeDefault,
-    ),
-  ), // CircularProgressIndicator
-), // Transform.flip                            strokeWidth: 6,
-                            
-                            
-                              
-                            
-                          
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('23', style: AppTextStyles.headingH3),
-                              Text(
-                                'Low risk',
-                                style: AppTextStyles.caption.copyWith(
-                                  fontSize: 9,
-                                  color: AppColorsDark.safeDefault,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    const _SemiCircleRiskGauge(
+                      score: 23,
+                      label: 'Low risk',
+                      width: 112,
+                      height: 76,
+                      strokeWidth: 11,
                     ),
                     const SizedBox(width: AppSpacing.spaceMd),
                     Expanded(
@@ -604,6 +571,103 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   double _volume = 0.85;
   int _sensitivityIndex = 1; // 0: Low, 1: Normal, 2: High
+  String _languageCode = 'en'; // 'en' -> English, 'ar' -> العربية
+  bool _tripDataCleared = false;
+
+  void _showLanguagePicker() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColorsDark.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
+      builder: (sheetContext) {
+        return Padding(
+          padding: const EdgeInsets.all(AppSpacing.spaceLg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Language', style: AppTextStyles.headingH3),
+              const SizedBox(height: AppSpacing.spaceMd),
+              _LanguageOptionTile(
+                title: 'English',
+                subtitle: 'Default',
+                isSelected: _languageCode == 'en',
+                onTap: () {
+                  setState(() => _languageCode = 'en');
+                  Navigator.of(sheetContext).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Language set to English')),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.spaceXs),
+              _LanguageOptionTile(
+                title: 'العربية',
+                subtitle: 'Arabic',
+                isSelected: _languageCode == 'ar',
+                onTap: () {
+                  setState(() => _languageCode = 'ar');
+                  Navigator.of(sheetContext).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('تم تغيير اللغة إلى العربية')),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteTripData() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColorsDark.bgSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: const BorderSide(color: AppColorsDark.borderDefault),
+          ),
+          title: Text('Delete my trip data', style: AppTextStyles.headingH3),
+          content: Text(
+            'This will remove your stored trip summaries and alert history from this session. This action cannot be undone.',
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColorsDark.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(
+                'Cancel',
+                style: AppTextStyles.labelDefault.copyWith(
+                  color: AppColorsDark.textSecondary,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColorsDark.dangerSolid,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                setState(() => _tripDataCleared = true);
+                Navigator.of(dialogContext).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Trip data deleted')),
+                );
+              },
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -713,23 +777,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: AppSpacing.spaceLg),
             Text('LANGUAGE', style: AppTextStyles.overline),
             const SizedBox(height: AppSpacing.spaceXs),
-            const _SettingsRow(
+            _SettingsRow(
               iconAsset: 'assets/icons/ic_globe.svg',
               title: 'Language',
-              trailingText: 'English · العربية',
+              trailingText: _languageCode == 'en' ? 'English' : 'العربية',
+              onTap: _showLanguagePicker,
             ),
             const SizedBox(height: AppSpacing.spaceLg),
             Text('PRIVACY', style: AppTextStyles.overline),
             const SizedBox(height: AppSpacing.spaceXs),
-            const _SettingsRow(
-              iconAsset: 'assets/icons/ic_lock.svg',
-              title: 'What we store',
-              trailingText: 'Summary only',
-            ),
-            const SizedBox(height: AppSpacing.spaceXs),
-            const _SettingsRow(
+            _SettingsRow(
               iconAsset: 'assets/icons/ic_alert_triangle.svg',
               title: 'Delete my trip data',
+              trailingText: _tripDataCleared ? 'Cleared' : null,
+              onTap: _confirmDeleteTripData,
             ),
             const SizedBox(height: AppSpacing.spaceLg),
             Text('ACCOUNT', style: AppTextStyles.overline),
@@ -746,6 +807,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             const SizedBox(height: AppSpacing.spaceLg),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LanguageOptionTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _LanguageOptionTile({
+    required this.title,
+    required this.subtitle,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.spaceMd,
+          vertical: AppSpacing.spaceSm,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColorsDark.bgRaised : AppColorsDark.bgCanvas,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+            color: isSelected
+                ? AppColorsDark.accentDefault
+                : AppColorsDark.borderDefault,
+          ),
+        ),
+        child: Row(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppTextStyles.bodyStrong),
+                Text(subtitle, style: AppTextStyles.caption),
+              ],
+            ),
+            const Spacer(),
+            if (isSelected)
+              const Icon(
+                Icons.check_circle,
+                color: AppColorsDark.accentDefault,
+                size: 20,
+              ),
           ],
         ),
       ),
@@ -811,5 +926,126 @@ class _SettingsRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _SemiCircleRiskGauge extends StatelessWidget {
+  final int score;
+  final String label;
+  final Color activeColor;
+  final Color trackColor;
+  final double width;
+  final double height;
+  final double strokeWidth;
+
+  const _SemiCircleRiskGauge({
+    required this.score,
+    this.label = 'Low risk',
+    this.activeColor = const Color(0xFF58B957),
+    this.trackColor = const Color(0xFF232624),
+    this.width = 160,
+    this.height = 105,
+    this.strokeWidth = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final clampedScore = score.clamp(0, 100);
+    final progress = clampedScore / 100.0;
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _SemiCircleGaugePainter(
+                progress: progress,
+                activeColor: activeColor,
+                trackColor: trackColor,
+                strokeWidth: strokeWidth,
+              ),
+            ),
+          ),
+          Positioned(
+            top: strokeWidth + 6,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$clampedScore',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    height: 3.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: activeColor,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w500,
+                    height: -4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SemiCircleGaugePainter extends CustomPainter {
+  final double progress;
+  final Color activeColor;
+  final Color trackColor;
+  final double strokeWidth;
+
+  _SemiCircleGaugePainter({
+    required this.progress,
+    required this.activeColor,
+    required this.trackColor,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = math.min(
+      size.width / 2 - strokeWidth / 2,
+      size.height - strokeWidth,
+    );
+    final center = Offset(size.width / 2, size.height - strokeWidth / 2);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(rect, math.pi, math.pi, false, trackPaint);
+
+    final activePaint = Paint()
+      ..color = activeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(rect, math.pi, math.pi * progress, false, activePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SemiCircleGaugePainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.activeColor != activeColor ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.strokeWidth != strokeWidth;
   }
 }

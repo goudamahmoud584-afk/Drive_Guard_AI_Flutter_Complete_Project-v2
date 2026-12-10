@@ -320,106 +320,110 @@ Navigator.of(context).pushReplacement(
     );
   }
 }
-
-// 10 Live Monitoring · Safe
+ // 10 Live Monitoring · Safe
 class LiveMonitoringSafeScreen extends StatelessWidget {
   const LiveMonitoringSafeScreen({super.key});
+
+  void _stopAndOpenSummary(BuildContext context) {
+    TripTimerController.stop();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const TripSummaryScreen(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColorsDark.bgCanvas,
+      backgroundColor: const Color.fromARGB(255, 20, 20, 20),
       body: Column(
         children: [
           Expanded(
             flex: 6,
-            child: GestureDetector(
-              onTap: () {
-  TripTimerController.stop();
+            child: Container(
+              width: double.infinity,
+              color: const Color.fromARGB(255, 7, 198, 23),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.spaceLg),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              SvgPicture.asset(
+                                'assets/icons/ic_camera.svg',
+                                width: 14,
+                                height: 14,
+                                colorFilter: const ColorFilter.mode(
+                                  AppColorsDark.textOnSafe,
+                                  BlendMode.srcIn,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Camera on · not recording',
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColorsDark.textOnSafe,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              SvgPicture.asset(
+                                'assets/icons/ic_map_pin.svg',
+                                width: 14,
+                                height: 14,
+                                colorFilter: const ColorFilter.mode(
+                                  AppColorsDark.textOnSafe,
+                                  BlendMode.srcIn,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'GPS',
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColorsDark.textOnSafe,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      SvgPicture.asset(
+  'assets/icons/ic_status_safe.svg',
+  width: 72,
+  height: 72,
+),
+                  
+                  
+  
+  
 
-  Navigator.of(context).pushReplacement(
-    MaterialPageRoute(
-      builder: (_) => const TripSummaryScreen(),
-    ),
-  );
-},
-              child: Container(
-                width: double.infinity,
-                color: AppColorsDark.safeSolid,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.spaceLg),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                SvgPicture.asset(
-                                  'assets/icons/ic_camera.svg',
-                                  width: 14,
-                                  height: 14,
-                                  colorFilter: const ColorFilter.mode(
-                                    AppColorsDark.textOnSafe,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Camera on · not recording',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColorsDark.textOnSafe,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                SvgPicture.asset(
-                                  'assets/icons/ic_map_pin.svg',
-                                  width: 14,
-                                  height: 14,
-                                  colorFilter: const ColorFilter.mode(
-                                    AppColorsDark.textOnSafe,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'GPS',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColorsDark.textOnSafe,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+
+
+                     
+                      const SizedBox(height: AppSpacing.spaceMd),
+                      Text(
+                        'SAFE',
+                        style: AppTextStyles.displayAlert.copyWith(
+                          color: const Color.fromARGB(255, 227, 224, 224),
                         ),
-                        const Spacer(),
-                        SvgPicture.asset(
-                          'assets/icons/ic_status_safe.svg',
-                          width: 72,
-                          height: 72,
+                      ),
+                      const SizedBox(height: AppSpacing.spaceXs),
+                      Text(
+                        'Eyes on the road. Keep going.',
+                        style: AppTextStyles.bodyDefault.copyWith(
+                          color: AppColorsDark.textOnSafe,
                         ),
-                        const SizedBox(height: AppSpacing.spaceMd),
-                        Text(
-                          'SAFE',
-                          style: AppTextStyles.displayAlert.copyWith(
-                            color: AppColorsDark.textOnSafe,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.spaceXs),
-                        Text(
-                          'Eyes on the road. Keep going.',
-                          style: AppTextStyles.bodyDefault.copyWith(
-                            color: AppColorsDark.textOnSafe,
-                          ),
-                        ),
-                        const Spacer(),
-                      ],
-                    ),
+                      ),
+                      const Spacer(),
+                    ],
                   ),
                 ),
               ),
@@ -435,30 +439,23 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   Column(
                     children: [
-  Text('TRIP TIME', style: AppTextStyles.overline),
-  const SizedBox(height: 4),
-  ValueListenableBuilder<int>(
-    valueListenable: TripTimerController.elapsedSeconds,
-    builder: (context, seconds, child) {
-      return Text(
-        TripTimerController.format(seconds),
-        style: AppTextStyles.displayTimer,
-      );
-    },
-  ),
-],
+                      Text('TRIP TIME', style: AppTextStyles.overline),
+                      const SizedBox(height: 4),
+                      ValueListenableBuilder<int>(
+                        valueListenable: TripTimerController.elapsedSeconds,
+                        builder: (context, seconds, child) {
+                          return Text(
+                            TripTimerController.format(seconds),
+                            style: AppTextStyles.displayTimer,
+                          );
+                        },
+                      ),
+                    ],
                   ),
                   GestureDetector(
-                    onTap: () {
-  // Stop timer and save trip end time
-  TripTimerController.stop();
-
-  Navigator.of(context).pushReplacement(
-    MaterialPageRoute(
-      builder: (_) => const TripSummaryScreen(),
-    ),
-  );
-},
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _stopAndOpenSummary(context),
+                    onLongPress: () => _stopAndOpenSummary(context),
                     child: Container(
                       height: AppSizes.tapMin + 4,
                       width: double.infinity,
@@ -497,6 +494,8 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
     );
   }
 }
+    
+
 
 // 11 Live Monitoring · Warning
 class LiveMonitoringWarningScreen extends StatelessWidget {
