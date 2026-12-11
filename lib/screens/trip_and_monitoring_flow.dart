@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 import 'top_trip_camera_preview.dart';
 import 'trip_status_bar.dart';
+import 'live_location_badge.dart';
 class TripTimerController {
   static final Stopwatch _stopwatch = Stopwatch();
 
@@ -323,6 +324,7 @@ Navigator.of(context).pushReplacement(
   }
 }
 // 10 Live Monitoring · Safe
+// 10 Live Monitoring · Safe
 class LiveMonitoringSafeScreen extends StatefulWidget {
   const LiveMonitoringSafeScreen({super.key});
 
@@ -359,54 +361,59 @@ class _LiveMonitoringSafeScreenState extends State<LiveMonitoringSafeScreen> {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.spaceLg),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.spaceLg,
+                    AppSpacing.spaceLg + 14, // ينزل الجزء العلوي لتحت شوية
+                    AppSpacing.spaceLg,
+                    AppSpacing.spaceLg,
+                  ),
                   child: Column(
                     children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TopTripCameraPreview(
-                          size: 84,
-                          onStatusChanged: (status) {
-                            if (!mounted) return;
-                            setState(() => _cameraStatus = status);
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 4),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Transform.translate(
-                            offset: const Offset(0, -58),
-                            child: Row(
-                              children: [
-                                SvgPicture.asset(
-                                  'assets/icons/ic_camera.svg',
-                                  width: 14,
-                                  height: 14,
-                                  colorFilter: ColorFilter.mode(
-                                    isCameraActive
-                                        ? AppColorsDark.textOnSafe
-                                        : Colors.white70,
-                                    BlendMode.srcIn,
+                          const LiveLocationBadge(size: 84),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SvgPicture.asset(
+                                    'assets/icons/ic_camera.svg',
+                                    width: 14,
+                                    height: 14,
+                                    colorFilter: ColorFilter.mode(
+                                      isCameraActive
+                                          ? AppColorsDark.textOnSafe
+                                          : Colors.white70,
+                                      BlendMode.srcIn,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _cameraStatus,
-                                  style: TextStyle(
-                                    color: isCameraActive
-                                        ? AppColorsDark.textOnSafe
-                                        : Colors.white70,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _cameraStatus,
+                                    style: TextStyle(
+                                      color: isCameraActive
+                                          ? AppColorsDark.textOnSafe
+                                          : Colors.white70,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              TopTripCameraPreview(
+                                size: 112, // حجم الفريم بعد التكبير (كان 84)
+                                onStatusChanged: (status) {
+                                  if (!mounted) return;
+                                  setState(() => _cameraStatus = status);
+                                },
+                              ),
+                            ],
                           ),
-                          const TripCameraAndGpsRow(cameraStatusText: ''),
                         ],
                       ),
                       const Spacer(),
@@ -501,6 +508,7 @@ class _LiveMonitoringSafeScreenState extends State<LiveMonitoringSafeScreen> {
     );
   }
 }
+
 
 // 11 Live Monitoring · Warning
 class LiveMonitoringWarningScreen extends StatelessWidget {
