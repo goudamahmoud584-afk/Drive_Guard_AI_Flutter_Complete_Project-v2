@@ -6,6 +6,8 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import 'dart:async';
 import 'package:geolocator/geolocator.dart';
+import 'top_trip_camera_preview.dart';
+import 'trip_status_bar.dart';
 class TripTimerController {
   static final Stopwatch _stopwatch = Stopwatch();
 
@@ -320,9 +322,17 @@ Navigator.of(context).pushReplacement(
     );
   }
 }
- // 10 Live Monitoring · Safe
-class LiveMonitoringSafeScreen extends StatelessWidget {
+// 10 Live Monitoring · Safe
+class LiveMonitoringSafeScreen extends StatefulWidget {
   const LiveMonitoringSafeScreen({super.key});
+
+  @override
+  State<LiveMonitoringSafeScreen> createState() =>
+      _LiveMonitoringSafeScreenState();
+}
+
+class _LiveMonitoringSafeScreenState extends State<LiveMonitoringSafeScreen> {
+  String _cameraStatus = 'Camera on · not recording';
 
   void _stopAndOpenSummary(BuildContext context) {
     TripTimerController.stop();
@@ -335,6 +345,8 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isCameraActive = _cameraStatus.startsWith('Camera on');
+
     return Scaffold(
       backgroundColor: const Color.fromARGB(255, 20, 20, 20),
       body: Column(
@@ -350,64 +362,59 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(AppSpacing.spaceLg),
                   child: Column(
                     children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TopTripCameraPreview(
+                          size: 84,
+                          onStatusChanged: (status) {
+                            if (!mounted) return;
+                            setState(() => _cameraStatus = status);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 4),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              SvgPicture.asset(
-                                'assets/icons/ic_camera.svg',
-                                width: 14,
-                                height: 14,
-                                colorFilter: const ColorFilter.mode(
-                                  AppColorsDark.textOnSafe,
-                                  BlendMode.srcIn,
+                          Transform.translate(
+                            offset: const Offset(0, -58),
+                            child: Row(
+                              children: [
+                                SvgPicture.asset(
+                                  'assets/icons/ic_camera.svg',
+                                  width: 14,
+                                  height: 14,
+                                  colorFilter: ColorFilter.mode(
+                                    isCameraActive
+                                        ? AppColorsDark.textOnSafe
+                                        : Colors.white70,
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Camera on · not recording',
-                                style: AppTextStyles.caption.copyWith(
-                                  color: AppColorsDark.textOnSafe,
+                                const SizedBox(width: 6),
+                                Text(
+                                  _cameraStatus,
+                                  style: TextStyle(
+                                    color: isCameraActive
+                                        ? AppColorsDark.textOnSafe
+                                        : Colors.white70,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          Row(
-                            children: [
-                              SvgPicture.asset(
-                                'assets/icons/ic_map_pin.svg',
-                                width: 14,
-                                height: 14,
-                                colorFilter: const ColorFilter.mode(
-                                  AppColorsDark.textOnSafe,
-                                  BlendMode.srcIn,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'GPS',
-                                style: AppTextStyles.caption.copyWith(
-                                  color: AppColorsDark.textOnSafe,
-                                ),
-                              ),
-                            ],
-                          ),
+                          const TripCameraAndGpsRow(cameraStatusText: ''),
                         ],
                       ),
+                      const Spacer(),
                       SvgPicture.asset(
-  'assets/icons/ic_status_safe.svg',
-  width: 72,
-  height: 72,
-),
-                  
-                  
-  
-  
-
-
-
-                     
+                        'assets/icons/ic_status_safe.svg',
+                        width: 72,
+                        height: 72,
+                      ),
                       const SizedBox(height: AppSpacing.spaceMd),
                       Text(
                         'SAFE',
@@ -494,8 +501,6 @@ class LiveMonitoringSafeScreen extends StatelessWidget {
     );
   }
 }
-    
-
 
 // 11 Live Monitoring · Warning
 class LiveMonitoringWarningScreen extends StatelessWidget {
