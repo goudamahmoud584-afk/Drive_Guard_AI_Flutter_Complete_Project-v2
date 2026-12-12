@@ -1003,13 +1003,13 @@ class LoginScreen extends StatefulWidget {
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
-
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   SubmitState _submit = SubmitState.idle;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -1068,38 +1068,38 @@ class _LoginScreenState extends State<LoginScreen> {
             // The road fades in (1000 ms); the chip rides under the car and
             // pops on its own, not dimmed by the road's fade.
             child: LoginRoadScene(
-                      fadeIn: ms(1000),
-                      chip: Entrance(
-                        type: EntranceType.pop,
-                        delay: ms(600),
-                        duration: ms(600),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColorsDark.bgSurface.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(AppRadius.full),
-                            border: Border.all(
-                              color: const Color.fromARGB(231, 9, 9, 9),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const LiveDot(color: AppColorsDark.safeDefault),
-                              const SizedBox(width: 6),
-                              Text(
-                                tr('Driver awake · Safe'),
-                                style: AppTextStyles.caption.copyWith(
-                                  color: AppColorsDark.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
+              fadeIn: ms(1000),
+              chip: Entrance(
+                type: EntranceType.pop,
+                delay: ms(600),
+                duration: ms(600),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColorsDark.bgSurface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border: Border.all(
+                      color: const Color.fromARGB(231, 9, 9, 9),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const LiveDot(color: AppColorsDark.safeDefault),
+                      const SizedBox(width: 6),
+                      Text(
+                        tr('Driver awake · Safe'),
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColorsDark.textPrimary,
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
           SafeArea(
@@ -1135,7 +1135,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             Entrance(
                               delay: ms(400),
-                              child: Text(tr('Welcome back'), style: AppTextStyles.headingH2),
+                              child: Text(
+                                tr('Welcome back'),
+                                style: AppTextStyles.headingH2,
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.space2xs),
                             Entrance(
@@ -1156,7 +1159,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(tr('Email'), style: AppTextStyles.labelDefault),
+                                  Text(
+                                    tr('Email'),
+                                    style: AppTextStyles.labelDefault,
+                                  ),
                                   const SizedBox(height: AppSpacing.spaceXs),
                                   _AppInputField(
                                     controller: _emailController,
@@ -1167,7 +1173,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                       if (text.isEmpty) {
                                         return tr('Please enter your email');
                                       }
-                                      if (!text.contains('@') || !text.contains('.')) {
+                                      if (!text.contains('@') ||
+                                          !text.contains('.')) {
                                         return tr('Enter a valid email address');
                                       }
                                       return null;
@@ -1182,12 +1189,32 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(tr('Password'), style: AppTextStyles.labelDefault),
+                                  Text(
+                                    tr('Password'),
+                                    style: AppTextStyles.labelDefault,
+                                  ),
                                   const SizedBox(height: AppSpacing.spaceXs),
                                   _AppInputField(
                                     controller: _passwordController,
                                     prefixIconAsset: 'assets/icons/ic_lock.svg',
-                                    obscureText: true,
+                                    obscureText: _obscurePassword,
+                                    suffixIcon: IconButton(
+                                      onPressed: () {
+                                        setState(() {
+                                          _obscurePassword = !_obscurePassword;
+                                        });
+                                      },
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        size: 18,
+                                        color: AppColorsDark.textSecondary,
+                                      ),
+                                      tooltip: _obscurePassword
+                                          ? tr('Show password')
+                                          : tr('Hide password'),
+                                    ),
                                     validator: (value) {
                                       if ((value ?? '').trim().isEmpty) {
                                         return tr('Please enter your password');
@@ -1222,13 +1249,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppColorsDark.accentDefault,
                                       foregroundColor: AppColorsDark.textOnAccent,
-                                      disabledBackgroundColor: AppColorsDark.accentDefault,
+                                      disabledBackgroundColor:
+                                          AppColorsDark.accentDefault,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(AppRadius.md),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.md,
+                                        ),
                                       ),
                                       elevation: 0,
                                     ),
-                                    onPressed: _submit == SubmitState.idle ? _submitLogin : null,
+                                    onPressed: _submit == SubmitState.idle
+                                        ? _submitLogin
+                                        : null,
                                     child: SubmitButtonContent(
                                       state: _submit,
                                       color: AppColorsDark.textOnAccent,
@@ -1262,7 +1294,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                             color: AppColorsDark.textSecondary,
                                           ),
                                           children: [
-                                            TextSpan(text: tr("Don't have an account? ")),
+                                            TextSpan(
+                                              text: tr("Don't have an account? "),
+                                            ),
                                             TextSpan(
                                               text: tr('Create one'),
                                               style: TextStyle(
@@ -1356,7 +1390,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColorsDark.dangerSolid),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColorsDark.dangerSolid,
+      ),
     );
   }
 
@@ -1414,15 +1451,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               GestureDetector(
                 onTap: _back,
                 behavior: HitTestBehavior.opaque,
-                child: FlipInRtl(child: SvgPicture.asset(
-                  'assets/icons/ic_chevron_left.svg',
-                  width: 22,
-                  height: 22,
-                  colorFilter: const ColorFilter.mode(
-                    AppColorsDark.textPrimary,
-                    BlendMode.srcIn,
+                child: FlipInRtl(
+                  child: SvgPicture.asset(
+                    'assets/icons/ic_chevron_left.svg',
+                    width: 22,
+                    height: 22,
+                    colorFilter: const ColorFilter.mode(
+                      AppColorsDark.textPrimary,
+                      BlendMode.srcIn,
+                    ),
                   ),
-                )),
+                ),
               ),
               const SizedBox(height: AppSpacing.space2xl),
               AnimatedSwitcher(
@@ -1456,7 +1495,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  Widget _primaryButton({required VoidCallback? onPressed, required Widget child}) {
+  Widget _primaryButton({
+    required VoidCallback? onPressed,
+    required Widget child,
+  }) {
     return PressScale(
       child: SizedBox(
         height: AppSizes.tapMin + 4,
@@ -1493,7 +1535,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           const SizedBox(height: AppSpacing.spaceLg),
           Entrance(
             delay: ms(120),
-            child: Text(tr('Forgot password?'), style: AppTextStyles.headingH1),
+            child: Text(
+              tr('Forgot password?'),
+              style: AppTextStyles.headingH1,
+            ),
           ),
           const SizedBox(height: AppSpacing.spaceXs),
           Entrance(
@@ -1642,7 +1687,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   children: [
                     TextSpan(text: tr("Didn't get it? ")),
                     TextSpan(
-                      text: _resendIn > 0 ? tr('Resend in {n}s', {'n': _resendIn}) : tr('Resend'),
+                      text: _resendIn > 0
+                          ? tr('Resend in {n}s', {'n': _resendIn})
+                          : tr('Resend'),
                       style: TextStyle(
                         color: _resendIn > 0
                             ? AppColorsDark.textSecondary
@@ -1678,11 +1725,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 }
 
-// APP INPUT FIELD
-
 class _AppInputField extends StatelessWidget {
   final TextEditingController controller;
   final String prefixIconAsset;
+  final Widget? suffixIcon;
   final bool obscureText;
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
@@ -1690,35 +1736,35 @@ class _AppInputField extends StatelessWidget {
   const _AppInputField({
     required this.controller,
     required this.prefixIconAsset,
+    this.suffixIcon,
     this.obscureText = false,
     this.keyboardType,
     this.validator,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return FocusGlow(
-      child: TextFormField(
-        controller: controller,
-        obscureText: obscureText,
-        keyboardType: keyboardType,
-        validator: validator,
-        style: AppTextStyles.bodySmall.copyWith(
-          color: AppColorsDark.textPrimary,
-        ),
-        decoration: appInputDecoration(
-          prefixIconAsset: prefixIconAsset,
-          fillColor: AppColorsDark.bgRaised,
-        ),
-      ),
-    );
-  }
+ @override
+Widget build(BuildContext context) {
+  return TextFormField(
+    controller: controller,
+    obscureText: obscureText,
+    keyboardType: keyboardType,
+    validator: validator,
+    style: AppTextStyles.bodySmall.copyWith(
+      color: AppColorsDark.textPrimary,
+    ),
+    decoration: appInputDecoration(
+      prefixIconAsset: prefixIconAsset,
+      fillColor: AppColorsDark.bgRaised,
+      suffixIcon: suffixIcon,
+    ),
+  );
+}
 }
 
-/// Shared input look. The focused ring is 1.5 px #FAFAFA.
 InputDecoration appInputDecoration({
   required String prefixIconAsset,
   required Color fillColor,
+  Widget? suffixIcon,
 }) {
   OutlineInputBorder border(Color color, [double width = 1]) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -1743,6 +1789,7 @@ InputDecoration appInputDecoration({
         ),
       ),
     ),
+    suffixIcon: suffixIcon,
     border: border(AppColorsDark.borderDefault),
     enabledBorder: border(AppColorsDark.borderDefault),
     focusedBorder: border(AppColorsDark.textPrimary, 1.5),
@@ -1751,38 +1798,3 @@ InputDecoration appInputDecoration({
   );
 }
 
-/// Adds the 4 px soft outer ring around a focused input (250 ms).
-class FocusGlow extends StatefulWidget {
-  const FocusGlow({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<FocusGlow> createState() => _FocusGlowState();
-}
-
-class _FocusGlowState extends State<FocusGlow> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      skipTraversal: true,
-      onFocusChange: (v) => setState(() => _focused = v),
-      child: AnimatedContainer(
-        duration: ms(250),
-        curve: Motion.easeOutSoft,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          boxShadow: [
-            BoxShadow(
-              color: _focused ? const Color(0x14FAFAFA) : const Color(0x00FAFAFA),
-              spreadRadius: 4,
-            ),
-          ],
-        ),
-        child: widget.child,
-      ),
-    );
-  }
-}

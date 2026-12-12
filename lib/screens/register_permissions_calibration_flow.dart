@@ -373,7 +373,6 @@ class _LabeledField extends StatelessWidget {
     this.keyboardType,
     this.validator,
   });
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -381,19 +380,17 @@ class _LabeledField extends StatelessWidget {
       children: [
         Text(label, style: AppTextStyles.labelDefault),
         const SizedBox(height: AppSpacing.spaceXs),
-        FocusGlow(
-          child: TextFormField(
-            controller: controller,
-            obscureText: obscureText,
-            keyboardType: keyboardType,
-            validator: validator,
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColorsDark.textPrimary,
-            ),
-            decoration: appInputDecoration(
-              prefixIconAsset: iconAsset,
-              fillColor: AppColorsDark.bgSurface,
-            ),
+        TextFormField(
+          controller: controller,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          validator: validator,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: AppColorsDark.textPrimary,
+          ),
+          decoration: appInputDecoration(
+            prefixIconAsset: iconAsset,
+            fillColor: AppColorsDark.bgSurface,
           ),
         ),
       ],
