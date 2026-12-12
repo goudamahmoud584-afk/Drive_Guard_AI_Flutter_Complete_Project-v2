@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../l10n/tr.dart';
 
 class TopTripCameraPreview extends StatefulWidget {
   const TopTripCameraPreview({
     super.key,
     this.size = 84,
+    this.height,
     this.lensDirection = CameraLensDirection.front,
     this.onStatusChanged,
   });
 
+  /// Width of the tile. [height] defaults to the same value (square).
   final double size;
+  final double? height;
   final CameraLensDirection lensDirection;
   final ValueChanged<String>? onStatusChanged;
 
@@ -165,11 +169,11 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
       },
       child: Container(
         width: widget.size,
-        height: widget.size,
+        height: widget.height ?? widget.size,
         decoration: BoxDecoration(
           color: Colors.black,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white24),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
         ),
         clipBehavior: Clip.antiAlias,
         child: _buildBody(),
@@ -193,7 +197,7 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
         !_controller!.value.isInitialized) {
       return Center(
         child: Text(
-          _statusLabel ?? 'Retry',
+          tr(_statusLabel ?? 'Retry'),
           style: const TextStyle(color: Colors.white70, fontSize: 12),
           textAlign: TextAlign.center,
         ),

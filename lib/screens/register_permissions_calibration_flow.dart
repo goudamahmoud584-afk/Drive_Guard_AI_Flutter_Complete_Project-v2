@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../services/api_service.dart';
+import '../services/local_prefs.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import '../theme/motion.dart';
 import 'main_dashboard_and_tabs.dart';
-import 'verify_phone_screen.dart';
 import 'onboarding_and_login_flow.dart';
-import 'package:flutter/services.dart';
+import '../l10n/tr.dart';
+import '../widgets/flip_in_rtl.dart';
 
 // 05 Register Screen
 class RegisterScreen extends StatefulWidget {
@@ -18,56 +22,62 @@ class RegisterScreen extends StatefulWidget {
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
- class _RegisterScreenState extends State<RegisterScreen> {
+
+class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _inviteController = TextEditingController();
-  bool _agreedToTerms = true;
-
+  final TextEditingController _confirmController = TextEditingController();
+  bool _agreedToTerms = false;
+  SubmitState _submit = SubmitState.idle;
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
-    _inviteController.dispose();
-   
+    _confirmController.dispose();
     super.dispose();
   }
 
-  void _submitRegistration() {
+  Future<void> _submitRegistration() async {
+    if (!_agreedToTerms || _submit != SubmitState.idle) return;
     final isFormValid = _formKey.currentState?.validate() ?? false;
     if (!isFormValid) return;
 
-    if (!_agreedToTerms) {
+    setState(() => _submit = SubmitState.loading);
+    try {
+      final user = await withMinSpin(ApiService.register(
+        name: _nameController.text,
+        email: _emailController.text,
+        password: _passwordController.text,
+      ));
+      final next = await screenAfterSignIn(user);
+      if (!mounted) return;
+      setState(() => _submit = SubmitState.success);
+      HapticFeedback.mediumImpact();
+      await Future.delayed(ms(600));
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(fadeRoute(next), (_) => false);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _submit = SubmitState.idle);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please agree to the Terms and Privacy Policy first.'),
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColorsDark.dangerSolid,
         ),
       );
-      return;
     }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => VerifyPhoneScreen(
-          phoneNumber: _phoneController.text.trim(),
-          onVerified: () {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            );
-          },
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
+    // Fields rise one after another: 220 ms + i x 70 ms.
+    Widget field(int i, Widget child) =>
+        Entrance(delay: ms(220 + 70 * i), child: child);
+
     return Scaffold(
       backgroundColor: AppColorsDark.bgCanvas,
       body: SafeArea(
@@ -80,8 +90,16 @@ class RegisterScreen extends StatefulWidget {
               children: [
                 const SizedBox(height: AppSpacing.spaceMd),
                 GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: SvgPicture.asset(
+                  onTap: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    } else {
+                      Navigator.of(context).pushReplacement(
+                        fadeRoute(const OnboardingFlowScreen()),
+                      );
+                    }
+                  },
+                  child: FlipInRtl(child: SvgPicture.asset(
                     'assets/icons/ic_chevron_left.svg',
                     width: 22,
                     height: 22,
@@ -89,25 +107,127 @@ class RegisterScreen extends StatefulWidget {
                       AppColorsDark.textPrimary,
                       BlendMode.srcIn,
                     ),
+                  )),
+                ),
+                const SizedBox(height: AppSpacing.spaceLg),
+                Entrance(
+                  delay: ms(80),
+                  child: Text(tr('Create account'), style: AppTextStyles.headingH1),
+                ),
+                const SizedBox(height: AppSpacing.spaceXs),
+                Entrance(
+                  delay: ms(150),
+                  child: GestureDetector(
+                    onTap: () => Navigator.of(context).pushReplacement(
+                      fadeRoute(const LoginScreen()),
+                    ),
+                    child: RichText(
+                      text: TextSpan(
+                        style: AppTextStyles.bodySmall,
+                        children: [
+                          TextSpan(text: tr('Already have an account? ')),
+                          TextSpan(
+                            text: tr('Sign in'),
+                            style: TextStyle(
+                              color: AppColorsDark.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.spaceLg),
-                Text('Create account', style: AppTextStyles.headingH1),
-                const SizedBox(height: AppSpacing.spaceXs),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                field(
+                  0,
+                  _LabeledField(
+                    label: tr('Full name'),
+                    controller: _nameController,
+                    iconAsset: 'assets/icons/ic_user.svg',
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return tr('Please enter your full name');
+                      }
+                      return null;
+                    },
                   ),
-                  child: RichText(
-                    text: TextSpan(
-                      style: AppTextStyles.bodySmall,
-                      children: const [
-                        TextSpan(text: 'Already have an account? '),
-                        TextSpan(
-                          text: 'Sign in',
-                          style: TextStyle(
-                            color: AppColorsDark.textPrimary,
-                            fontWeight: FontWeight.w600,
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                field(
+                  1,
+                  _LabeledField(
+                    label: tr('Email'),
+                    controller: _emailController,
+                    iconAsset: 'assets/icons/ic_mail.svg',
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) {
+                        return tr('Please enter your email');
+                      }
+                      if (!text.contains('@') || !text.contains('.')) {
+                        return tr('Enter a valid email address');
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                field(
+                  2,
+                  _LabeledField(
+                    label: tr('Password'),
+                    controller: _passwordController,
+                    iconAsset: 'assets/icons/ic_lock.svg',
+                    obscureText: true,
+                    validator: (value) {
+                      final text = value ?? '';
+                      if (text.trim().isEmpty) {
+                        return tr('Please enter your password');
+                      }
+                      // Same rule as the backend (min_length=8).
+                      if (text.length < 8) {
+                        return tr('Password must be at least 8 characters');
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                field(
+                  3,
+                  _LabeledField(
+                    label: tr('Confirm password'),
+                    controller: _confirmController,
+                    iconAsset: 'assets/icons/ic_lock.svg',
+                    obscureText: true,
+                    validator: (value) {
+                      if ((value ?? '').isEmpty) {
+                        return tr('Please confirm your password');
+                      }
+                      if (value != _passwordController.text) {
+                        return tr('Passwords do not match');
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                field(
+                  4,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _AnimatedCheckbox(value: _agreedToTerms),
+                        const SizedBox(width: AppSpacing.spaceSm),
+                        Expanded(
+                          child: Text(
+                            tr('I agree to the Terms and Privacy Policy. Only trip summaries are shared, never video.'),
+                            style: AppTextStyles.caption,
                           ),
                         ),
                       ],
@@ -115,128 +235,44 @@ class RegisterScreen extends StatefulWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.spaceLg),
-                _LabeledField(
-                  label: 'Full name',
-                  controller: _nameController,
-                  iconAsset: 'assets/icons/ic_user.svg',
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your full name';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.spaceMd),
-                _LabeledField(
-                  label: 'Email',
-                  controller: _emailController,
-                  iconAsset: 'assets/icons/ic_mail.svg',
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (value) {
-                    final text = value?.trim() ?? '';
-                    if (text.isEmpty) {
-                      return 'Please enter your email';
-                    }
-                    if (!text.contains('@') || !text.contains('.')) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.spaceMd),
-                _LabeledField(
-                  label: 'Phone',
-                  controller: _phoneController,
-                  iconAsset: 'assets/icons/ic_smartphone.svg',
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11),
-                  ],
-                  validator: (value) {
-                    final digitsOnly =
-                        (value ?? '').replaceAll(RegExp(r'\D'), '');
-                    if (digitsOnly.isEmpty) {
-                      return 'Please enter your phone number';
-                    }
-                    if (!RegExp(r'^(010|011|012|015)\d{8}$')
-                        .hasMatch(digitsOnly)) {
-                      return 'Enter a valid 11-digit number starting with 010, 011, 012, or 015';
-                    }
-                    return null;
-                  },
-                ),
-               
-                
-
-                  
-                  
-                
-                const SizedBox(height: AppSpacing.spaceMd),
-                _LabeledField(
-                  label: 'Password',
-                  controller: _passwordController,
-                  iconAsset: 'assets/icons/ic_lock.svg',
-                  obscureText: true,
-                  validator: (value) {
-                    final text = value ?? '';
-                    if (text.trim().isEmpty) {
-                      return 'Please enter your password';
-                    }
-                    if (text.length < 6) {
-                      return 'Password must be at least 6 characters';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.spaceMd),
-                _LabeledField(
-                  label: 'Company invite code (optional)',
-                  controller: _inviteController,
-                  iconAsset: 'assets/icons/ic_users.svg',
-                ),
-                const SizedBox(height: AppSpacing.spaceMd),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: Checkbox(
-                        value: _agreedToTerms,
-                        onChanged: (val) =>
-                            setState(() => _agreedToTerms = val ?? false),
-                        activeColor: AppColorsDark.accentDefault,
-                        checkColor: AppColorsDark.textOnAccent,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.spaceSm),
-                    Expanded(
-                      child: Text(
-                        'I agree to the Terms and Privacy Policy. Only trip summaries are shared, never video.',
-                        style: AppTextStyles.caption,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.spaceLg),
-                SizedBox(
-                  height: AppSizes.tapMin + 4,
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColorsDark.accentDefault,
-                      foregroundColor: AppColorsDark.textOnAccent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: _submitRegistration,
-                    child: Text(
-                      'Create account',
-                      style: AppTextStyles.bodyStrong.copyWith(
-                        color: AppColorsDark.textOnAccent,
+                field(
+                  5,
+                  PressScale(
+                    child: SizedBox(
+                      height: AppSizes.tapMin + 4,
+                      width: double.infinity,
+                      child: TweenAnimationBuilder<Color?>(
+                        // Disabled #525252 -> white once the box is checked.
+                        tween: ColorTween(
+                          end: _agreedToTerms
+                              ? AppColorsDark.accentDefault
+                              : const Color(0xFF525252),
+                        ),
+                        duration: ms(300),
+                        builder: (context, color, _) => ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: color,
+                            disabledBackgroundColor: color,
+                            foregroundColor: AppColorsDark.textOnAccent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: _agreedToTerms && _submit == SubmitState.idle
+                              ? _submitRegistration
+                              : null,
+                          child: SubmitButtonContent(
+                            state: _submit,
+                            color: AppColorsDark.textOnAccent,
+                            label: Text(
+                              tr('Create account'),
+                              style: AppTextStyles.bodyStrong.copyWith(
+                                color: AppColorsDark.textOnAccent,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -250,13 +286,83 @@ class RegisterScreen extends StatefulWidget {
     );
   }
 }
- class _LabeledField extends StatelessWidget {
+
+/// The box fills white and the check draws itself (300 ms).
+/// It scales to 0.88 while pressed.
+class _AnimatedCheckbox extends StatelessWidget {
+  const _AnimatedCheckbox({required this.value});
+
+  final bool value;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      pressedScale: 0.88,
+      child: AnimatedContainer(
+        duration: ms(300),
+        curve: Motion.easeOutSoft,
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: value ? AppColorsDark.accentDefault : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.sm - 2),
+          border: Border.all(
+            color: value ? AppColorsDark.accentDefault : AppColorsDark.borderStrong,
+            width: 1.5,
+          ),
+        ),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: value ? 1 : 0),
+          duration: ms(300),
+          curve: Motion.easeOutSoft,
+          builder: (context, t, _) => CustomPaint(
+            painter: CheckPainter(progress: t, color: AppColorsDark.textOnAccent),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A check mark that draws itself as [progress] goes 0 -> 1.
+class CheckPainter extends CustomPainter {
+  CheckPainter({required this.progress, required this.color, this.strokeWidth = 2});
+
+  final double progress;
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final path = Path()
+      ..moveTo(size.width * 0.22, size.height * 0.52)
+      ..lineTo(size.width * 0.42, size.height * 0.72)
+      ..lineTo(size.width * 0.78, size.height * 0.30);
+    final metric = path.computeMetrics().first;
+    final partial = metric.extractPath(0, metric.length * progress);
+    canvas.drawPath(
+      partial,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CheckPainter old) =>
+      old.progress != progress || old.color != color;
+}
+
+class _LabeledField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final String iconAsset;
   final bool obscureText;
   final TextInputType? keyboardType;
-  final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
 
   const _LabeledField({
@@ -265,10 +371,8 @@ class RegisterScreen extends StatefulWidget {
     required this.iconAsset,
     this.obscureText = false,
     this.keyboardType,
-    this.inputFormatters,
     this.validator,
   });
-
 
   @override
   Widget build(BuildContext context) {
@@ -277,52 +381,18 @@ class RegisterScreen extends StatefulWidget {
       children: [
         Text(label, style: AppTextStyles.labelDefault),
         const SizedBox(height: AppSpacing.spaceXs),
-        TextFormField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          validator: validator,
-          style: AppTextStyles.bodySmall.copyWith(
-            color: AppColorsDark.textPrimary,
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColorsDark.bgSurface,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.spaceMd,
-              vertical: AppSpacing.spaceSm + 2,
+        FocusGlow(
+          child: TextFormField(
+            controller: controller,
+            obscureText: obscureText,
+            keyboardType: keyboardType,
+            validator: validator,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColorsDark.textPrimary,
             ),
-            prefixIcon: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SvgPicture.asset(
-                iconAsset,
-                width: 16,
-                height: 16,
-                colorFilter: const ColorFilter.mode(
-                  AppColorsDark.textSecondary,
-                  BlendMode.srcIn,
-                ),
-              ),
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColorsDark.borderDefault),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColorsDark.borderDefault),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColorsDark.accentDefault),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColorsDark.dangerDefault),
+            decoration: appInputDecoration(
+              prefixIconAsset: iconAsset,
+              fillColor: AppColorsDark.bgSurface,
             ),
           ),
         ),
@@ -403,11 +473,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         setState(() => _cameraAllowed = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text(
-              'Camera permission is permanently denied. Enable it in Settings.',
+            content: Text(
+              tr('Camera permission is permanently denied. Enable it in Settings.'),
             ),
             action: SnackBarAction(
-              label: 'Settings',
+              label: tr('Settings'),
               onPressed: openAppSettings,
             ),
           ),
@@ -440,11 +510,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         setState(() => _locationAllowed = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text(
-              'Location permission is permanently denied. Please enable it in App Settings.',
+            content: Text(
+              tr('Location permission is permanently denied. Please enable it in App Settings.'),
             ),
             action: SnackBarAction(
-              label: 'Settings',
+              label: tr('Settings'),
               onPressed: openAppSettings,
             ),
           ),
@@ -452,8 +522,8 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       } else {
         setState(() => _locationAllowed = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Location permission is required to continue.'),
+          SnackBar(
+            content: Text(tr('Location permission is required to continue.')),
           ),
         );
       }
@@ -477,17 +547,27 @@ class _PermissionsScreenState extends State<PermissionsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: AppSpacing.spaceXl),
-              Text(
-                'Two permissions to keep you safe',
-                style: AppTextStyles.headingH1,
+              Entrance(
+                delay: ms(100),
+                child: Text(
+                  tr('Two permissions to keep you safe'),
+                  style: AppTextStyles.headingH1,
+                ),
               ),
               const SizedBox(height: AppSpacing.spaceXs),
-              Text(
-                'We ask once. You can change this later in Settings.',
-                style: AppTextStyles.bodySmall,
+              Entrance(
+                delay: ms(180),
+                child: Text(
+                  tr('We ask once. You can change this later in Settings.'),
+                  style: AppTextStyles.bodySmall,
+                ),
               ),
               const SizedBox(height: AppSpacing.spaceXl),
-              Container(
+              Entrance(
+                delay: ms(280),
+                child: AnimatedContainer(
+                duration: ms(500),
+                curve: Motion.easeOutSoft,
                 padding: const EdgeInsets.all(AppSpacing.spaceMd),
                 decoration: BoxDecoration(
                   color: AppColorsDark.bgSurface,
@@ -515,14 +595,17 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Camera', style: AppTextStyles.bodyStrong),
+                          Text(tr('Camera'), style: AppTextStyles.bodyStrong),
                           const SizedBox(height: 4),
                           Text(
-                            'Watches your eyes and head to spot drowsiness and phone use. Video stays on this phone.',
+                            tr('Watches your eyes and head to spot drowsiness and phone use. Video stays on this phone.'),
                             style: AppTextStyles.caption,
                           ),
                           const SizedBox(height: AppSpacing.spaceSm),
-                          GestureDetector(
+                          PopOnChange(
+                            value: _cameraAllowed,
+                            delay: ms(700),
+                            child: GestureDetector(
                             onTap: _cameraAllowed ? null : _requestCameraPermission,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -545,7 +628,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    _cameraAllowed ? 'Allowed' : 'Allow camera',
+                                    _cameraAllowed ? tr('Allowed') : tr('Allow camera'),
                                     style: AppTextStyles.caption.copyWith(
                                       color: _cameraAllowed
                                           ? AppColorsDark.safeDefault
@@ -570,14 +653,20 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                               ),
                             ),
                           ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
+              ),
               const SizedBox(height: AppSpacing.spaceMd),
-              Container(
+              Entrance(
+                delay: ms(360),
+                child: AnimatedContainer(
+                duration: ms(500),
+                curve: Motion.easeOutSoft,
                 padding: const EdgeInsets.all(AppSpacing.spaceMd),
                 decoration: BoxDecoration(
                   color: AppColorsDark.bgSurface,
@@ -606,16 +695,18 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Location (GPS)',
+                            tr('Location (GPS)'),
                             style: AppTextStyles.bodyStrong,
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Records your route so your trip summary shows where each alert happened.',
+                            tr('Records your route so your trip summary shows where each alert happened.'),
                             style: AppTextStyles.caption,
                           ),
                           const SizedBox(height: AppSpacing.spaceSm),
-                          Container(
+                          PopOnChange(
+                            value: _locationAllowed,
+                            child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
@@ -636,7 +727,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _locationAllowed ? 'Allowed' : 'Required',
+                                  _locationAllowed ? tr('Allowed') : tr('Required'),
                                   style: AppTextStyles.caption.copyWith(
                                     color: _locationAllowed
                                         ? AppColorsDark.safeDefault
@@ -660,14 +751,24 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                               ],
                             ),
                           ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.spaceMd),
-              GestureDetector(
+              ),
+              // "Allow location" collapses once location is allowed (450 ms).
+              AnimatedSize(
+                duration: ms(450),
+                curve: Motion.easeOutSoft,
+                child: _locationAllowed
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.spaceMd),
+                child: PressScale(
+                child: GestureDetector(
                 onTap: _requestLocationPermission,
                 child: Container(
                   height: AppSizes.tapMin,
@@ -691,12 +792,15 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                       ),
                       const SizedBox(width: AppSpacing.spaceXs),
                       Text(
-                        _isRequesting ? 'Requesting...' : 'Allow location',
+                        _isRequesting ? tr('Requesting...') : tr('Allow location'),
                         style: AppTextStyles.labelDefault,
                       ),
                     ],
                   ),
                 ),
+              ),
+              ),
+              ),
               ),
               const SizedBox(height: AppSpacing.spaceMd),
               Row(
@@ -712,20 +816,27 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'Video never leaves this phone.',
+                    tr('Video never leaves this phone.'),
                     style: AppTextStyles.caption,
                   ),
                 ],
               ),
               const Spacer(),
-              SizedBox(
+              AnimatedContainer(
+                duration: ms(400),
+                curve: Motion.easeOutSoft,
                 height: AppSizes.tapMin + 4,
                 width: double.infinity,
+                decoration: BoxDecoration(
+                  color: canContinue
+                      ? AppColorsDark.accentDefault
+                      : AppColorsDark.bgRaised,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: canContinue
-                        ? AppColorsDark.accentDefault
-                        : AppColorsDark.bgRaised,
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
                     foregroundColor: canContinue
                         ? AppColorsDark.textOnAccent
                         : AppColorsDark.textSecondary,
@@ -743,9 +854,9 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                     if (!_locationAllowed) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text(
-                            'Please enable location first to continue.',
+                            tr('Please enable location first to continue.'),
                           ),
                         ),
                       );
@@ -754,13 +865,11 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
                     if (!context.mounted) return;
                     Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const CalibrationScreen(),
-                      ),
+                      slideRoute(const CalibrationScreen()),
                     );
                   },
                   child: Text(
-                    'Continue',
+                    tr('Continue'),
                     style: AppTextStyles.bodyStrong.copyWith(
                       color: canContinue
                           ? AppColorsDark.textOnAccent
@@ -779,28 +888,47 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 }
 
 // 07 Calibration Screen
+// Until the Kotlin engine exists this is a timed demo: "searching" for
+// 1.6 s, then 5 s of progress. The engine will drive the same states.
 class CalibrationScreen extends StatefulWidget {
-  const CalibrationScreen({super.key});
+  const CalibrationScreen({super.key, this.fromSettings = false});
+
+  /// Opened from Settings ("Recalibrate face"): go back when done.
+  final bool fromSettings;
 
   @override
   State<CalibrationScreen> createState() => _CalibrationScreenState();
 }
 
-class _CalibrationScreenState extends State<CalibrationScreen> {
+enum _CalibPhase { searching, learning, done }
+
+class _CalibrationScreenState extends State<CalibrationScreen>
+    with SingleTickerProviderStateMixin {
+  static const Duration _searchTime = Duration(milliseconds: 1600);
+  static const Duration _learnTime = Duration(seconds: 5);
+
   CameraController? _cameraController;
   Future<void>? _initializeCameraFuture;
   String? _cameraError;
 
-  Timer? _countdownTimer;
-  int _secondsLeft = 4;
-  static const int _totalSeconds = 4;
+  late final AnimationController _progress;
+  Timer? _searchTimer;
+  _CalibPhase _phase = _CalibPhase.searching;
   bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
+    _progress = AnimationController(vsync: this, duration: _learnTime)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _onCalibrated();
+      });
     _initializeCameraFuture = _initFrontCamera();
-    _startCalibrationTimer();
+    _searchTimer = Timer(_searchTime, () {
+      if (!mounted) return;
+      setState(() => _phase = _CalibPhase.learning);
+      _progress.forward();
+    });
   }
 
   Future<void> _initFrontCamera() async {
@@ -809,7 +937,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
       if (cameras.isEmpty) {
         if (!mounted) return;
         setState(() {
-          _cameraError = 'No camera available on this device.';
+          _cameraError = tr('No camera available on this device.');
         });
         return;
       }
@@ -838,49 +966,61 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     } on CameraException catch (e) {
       if (!mounted) return;
       setState(() {
-        _cameraError = e.description ?? 'Unable to access front camera.';
+        _cameraError = e.description ?? tr('Unable to access front camera.');
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _cameraError = 'Failed to initialize camera.';
+        _cameraError = tr('Failed to initialize camera.');
       });
     }
   }
 
-  void _startCalibrationTimer() {
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
-      if (_secondsLeft > 1) {
-        setState(() => _secondsLeft--);
-      } else {
-        setState(() => _secondsLeft = 0);
-        timer.cancel();
-        _goToDashboard();
-      }
-    });
+  Future<void> _onCalibrated() async {
+    if (!mounted) return;
+    setState(() => _phase = _CalibPhase.done);
+    HapticFeedback.mediumImpact();
+    await LocalPrefs.setCalibrated(true);
+    await Future.delayed(ms(900));
+    _goToDashboard();
   }
 
   void _goToDashboard() {
-    if (_navigated || !mounted) return;
+    if (_navigated || !mounted || _phase != _CalibPhase.done) return;
     _navigated = true;
-    _countdownTimer?.cancel();
 
+    // Opened from Settings ("Recalibrate face"): just go back.
+    if (widget.fromSettings && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const MainDashboardShell()),
+      fadeRoute(const MainDashboardShell()),
       (route) => false,
     );
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
+    _searchTimer?.cancel();
+    _progress.dispose();
     _cameraController?.dispose();
     super.dispose();
+  }
+
+  Color get _phaseColor =>
+      _phase == _CalibPhase.searching ? const Color(0xFF737373) : AppColorsDark.safeDefault;
+
+  String get _instruction {
+    if (_cameraError != null) return tr('Camera unavailable');
+    switch (_phase) {
+      case _CalibPhase.searching:
+        return tr('Looking for your face…');
+      case _CalibPhase.learning:
+        return tr('Hold still · face found');
+      case _CalibPhase.done:
+        return tr('Calibrated');
+    }
   }
 
   Widget _buildCameraPreviewBox() {
@@ -891,8 +1031,9 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
             _cameraController!.value.isInitialized &&
             snapshot.connectionState == ConnectionState.done;
 
+        Widget content;
         if (isReady) {
-          return ClipRRect(
+          content = ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.lg),
             child: SizedBox(
               height: 230,
@@ -907,9 +1048,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               ),
             ),
           );
-        }
-
-        if (_cameraError != null) {
+        } else if (_cameraError != null) {
           return Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -928,22 +1067,31 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               ),
             ],
           );
+        } else {
+          content = SizedBox(
+            height: 230,
+            child: Center(
+              child: Loop(
+                // Person icon breathes while searching.
+                duration: ms(1200),
+                reverse: true,
+                child: Image.asset(
+                  'assets/images/face_guide_searching@3x.png',
+                  height: 190,
+                  fit: BoxFit.contain,
+                ),
+                builder: (context, t, child) =>
+                    Opacity(opacity: 1 - 0.45 * t, child: child),
+              ),
+            ),
+          );
         }
 
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        return Stack(
+          alignment: Alignment.center,
           children: [
-            Image.asset(
-              'assets/images/face_guide_aligned@3x.png',
-              height: 190,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: AppSpacing.spaceXs),
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            content,
+            IgnorePointer(child: _FaceOval(phase: _phase)),
           ],
         );
       },
@@ -952,10 +1100,6 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final elapsed = _totalSeconds - _secondsLeft;
-    final double progress = (elapsed / _totalSeconds).clamp(0.0, 1.0);
-    final int progressPercent = (progress * 100).round();
-
     return Scaffold(
       backgroundColor: AppColorsDark.bgCanvas,
       body: SafeArea(
@@ -968,8 +1112,8 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               Row(
                 children: [
                   GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: SvgPicture.asset(
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: FlipInRtl(child: SvgPicture.asset(
                       'assets/icons/ic_chevron_left.svg',
                       width: 22,
                       height: 22,
@@ -977,15 +1121,15 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                         AppColorsDark.textPrimary,
                         BlendMode.srcIn,
                       ),
-                    ),
+                    )),
                   ),
                   const SizedBox(width: AppSpacing.spaceSm),
-                  Text('Calibration', style: AppTextStyles.headingH2),
+                  Text(tr('Calibration'), style: AppTextStyles.headingH2),
                 ],
               ),
               const SizedBox(height: AppSpacing.spaceXs),
               Text(
-                'Sit as you drive and look at the road for 10 seconds.',
+                tr('Sit as you drive and look at the road for 5 seconds.'),
                 style: AppTextStyles.bodySmall,
               ),
               const SizedBox(height: AppSpacing.spaceLg),
@@ -1003,65 +1147,119 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   children: [
                     _buildCameraPreviewBox(),
                     const SizedBox(height: AppSpacing.spaceMd),
-                    Text(
-                      _cameraError != null
-                          ? 'Camera unavailable'
-                          : 'Hold still · face found',
-                      style: AppTextStyles.labelDefault.copyWith(
-                        color: _cameraError != null
-                            ? AppColorsDark.warningDefault
-                            : AppColorsDark.safeDefault,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_phase != _CalibPhase.searching && _cameraError == null) ...[
+                          Entrance(
+                            type: EntranceType.pop,
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: ms(400),
+                                builder: (context, t, _) => CustomPaint(
+                                  painter: CheckPainter(
+                                    progress: t,
+                                    color: AppColorsDark.safeDefault,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        AnimatedDefaultTextStyle(
+                          duration: ms(300),
+                          style: AppTextStyles.labelDefault.copyWith(
+                            color: _cameraError != null
+                                ? AppColorsDark.warningDefault
+                                : _phaseColor,
+                          ),
+                          child: Text(_instruction),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: AppSpacing.spaceLg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Learning your face', style: AppTextStyles.labelDefault),
-                  Text(
-                    '$progressPercent%',
-                    style: AppTextStyles.labelDefault.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.spaceXs),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.full),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 6,
-                  backgroundColor: AppColorsDark.bgRaised,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColorsDark.accentDefault,
-                  ),
-                ),
+              AnimatedBuilder(
+                animation: _progress,
+                builder: (context, _) {
+                  final percent = (_progress.value * 100).round();
+                  return Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(tr('Learning your face'), style: AppTextStyles.labelDefault),
+                          Text(
+                            '$percent%',
+                            style: AppTextStyles.labelDefault.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.spaceXs),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                        child: LinearProgressIndicator(
+                          value: _progress.value,
+                          minHeight: 6,
+                          backgroundColor: AppColorsDark.bgRaised,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppColorsDark.accentDefault,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const Spacer(),
-              SizedBox(
-                height: AppSizes.tapMin + 4,
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color.fromARGB(255, 78, 76, 76),
-                    foregroundColor: AppColorsDark.textSecondary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
+              AnimatedBuilder(
+                animation: _progress,
+                builder: (context, _) {
+                  final done = _phase == _CalibPhase.done;
+                  final secondsLeft =
+                      (_learnTime.inSeconds * (1 - _progress.value)).ceil();
+                  return PressScale(
+                    child: SizedBox(
+                      height: AppSizes.tapMin + 4,
+                      width: double.infinity,
+                      child: TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(
+                          end: done
+                              ? AppColorsDark.accentDefault
+                              : const Color.fromARGB(255, 78, 76, 76),
+                        ),
+                        duration: ms(300),
+                        builder: (context, color, _) => ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: color,
+                            disabledBackgroundColor: color,
+                            foregroundColor: AppColorsDark.textOnAccent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: done ? _goToDashboard : null,
+                          child: Text(
+                            done ? tr('Done') : tr('Calibrating… {n} s left', {'n': secondsLeft}),
+                            style: AppTextStyles.bodyStrong.copyWith(
+                              color: const Color.fromARGB(255, 7, 7, 7),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    elevation: 0,
-                  ),
-                  onPressed: _goToDashboard,
-                  child: Text(
-                    'Calibrating... $_secondsLeft s left ',
-                    style: AppTextStyles.bodyStrong.copyWith(
-                      color: const Color.fromARGB(255, 7, 7, 7),
-                    ),
-                  ),
-                ),
+                  );
+                },
               ),
               const SizedBox(height: AppSpacing.spaceLg),
               const SizedBox(height: 50),
@@ -1069,6 +1267,152 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dashed oval that rotates while searching (one turn every 6 s), then turns
+/// green, pulses an outer glow (1600 ms) and shows a scan band (1800 ms).
+class _FaceOval extends StatelessWidget {
+  const _FaceOval({required this.phase});
+
+  final _CalibPhase phase;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = Size(150, 190);
+    if (phase == _CalibPhase.searching) {
+      return Loop(
+        duration: const Duration(seconds: 6),
+        builder: (context, t, _) => CustomPaint(
+          size: size,
+          painter: _OvalPainter(
+            color: const Color(0xFF737373),
+            dashed: true,
+            rotation: t,
+          ),
+        ),
+      );
+    }
+    return Loop(
+      duration: ms(1800),
+      reverse: true,
+      builder: (context, t, _) {
+        final glow = 10 * (t < 0.5 ? t * 2 : (1 - t) * 2);
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: size.width,
+              height: size.height,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.all(Radius.elliptical(size.width / 2, size.height / 2)),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColorsDark.safeDefault.withValues(alpha: 0.35),
+                    spreadRadius: glow,
+                    blurRadius: glow,
+                  ),
+                ],
+              ),
+            ),
+            CustomPaint(
+              size: size,
+              painter: _OvalPainter(
+                color: AppColorsDark.safeDefault,
+                dashed: false,
+                scan: phase == _CalibPhase.learning ? t : null,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _OvalPainter extends CustomPainter {
+  _OvalPainter({
+    required this.color,
+    required this.dashed,
+    this.rotation = 0,
+    this.scan,
+  });
+
+  final Color color;
+  final bool dashed;
+  final double rotation;
+  final double? scan;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    if (dashed) {
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.rotate(rotation * 2 * 3.141592653589793);
+      canvas.translate(-size.width / 2, -size.height / 2);
+      const n = 36;
+      const sweep = 2 * 3.141592653589793 / n;
+      for (var i = 0; i < n; i++) {
+        canvas.drawArc(rect, i * sweep, sweep * 0.55, false, paint);
+      }
+      canvas.restore();
+    } else {
+      canvas.drawOval(rect, paint);
+    }
+    if (scan != null) {
+      canvas.save();
+      canvas.clipPath(Path()..addOval(rect));
+      final y = size.height * scan!;
+      canvas.drawRect(
+        Rect.fromLTWH(0, y - 10, size.width, 20),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              color.withValues(alpha: 0),
+              color.withValues(alpha: 0.35),
+              color.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromLTWH(0, y - 10, size.width, 20)),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _OvalPainter old) =>
+      old.rotation != rotation || old.scan != scan || old.color != color;
+}
+
+/// Pops its child in (450 ms) when [value] changes, like the
+/// "Required" -> "Allowed" pill swap.
+class PopOnChange extends StatelessWidget {
+  const PopOnChange({
+    super.key,
+    required this.value,
+    required this.child,
+    this.delay = Duration.zero,
+  });
+
+  final bool value;
+  final Widget child;
+  final Duration delay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Entrance(
+      key: ValueKey(value),
+      type: EntranceType.pop,
+      delay: delay,
+      duration: ms(450),
+      child: child,
     );
   }
 }

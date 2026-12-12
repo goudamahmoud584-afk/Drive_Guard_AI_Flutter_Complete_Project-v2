@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import '../l10n/tr.dart';
 
 class DriveGuardHeaderLogo extends StatelessWidget {
   final bool showSkip;
@@ -33,7 +34,7 @@ class DriveGuardHeaderLogo extends StatelessWidget {
             GestureDetector(
               onTap: onSkip,
               child: Text(
-                'Skip',
+                tr('Skip'),
                 style: AppTextStyles.labelDefault.copyWith(
                   color: AppColorsDark.textSecondary,
                 ),

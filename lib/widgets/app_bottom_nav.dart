@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/app_colors.dart';
+import '../theme/motion.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import '../l10n/tr.dart';
 
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -31,19 +33,19 @@ class AppBottomNav extends StatelessWidget {
           children: [
             _NavItem(
               iconAsset: 'assets/icons/ic_home.svg',
-              label: 'Home',
+              label: tr('Home'),
               isActive: currentIndex == 0,
               onTap: () => onTap(0),
             ),
             _NavItem(
               iconAsset: 'assets/icons/ic_history.svg',
-              label: 'History',
+              label: tr('History'),
               isActive: currentIndex == 1,
               onTap: () => onTap(1),
             ),
             _NavItem(
               iconAsset: 'assets/icons/ic_settings.svg',
-              label: 'Settings',
+              label: tr('Settings'),
               isActive: currentIndex == 2,
               onTap: () => onTap(2),
             ),
@@ -75,7 +77,13 @@ class _NavItem extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
+          Entrance(
+            // The active nav pill pops (400 ms, starts at 100 ms).
+            key: ValueKey(isActive),
+            type: isActive ? EntranceType.pop : EntranceType.fade,
+            delay: isActive ? ms(100) : Duration.zero,
+            duration: ms(400),
+            child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: BoxDecoration(
               color: isActive ? AppColorsDark.bgRaised : Colors.transparent,
@@ -92,6 +100,7 @@ class _NavItem extends StatelessWidget {
                 BlendMode.srcIn,
               ),
             ),
+          ),
           ),
           const SizedBox(height: 4),
           Text(

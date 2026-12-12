@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import '../l10n/tr.dart';
 
 class _GeoPoint {
   const _GeoPoint(this.lat, this.lng);
@@ -84,7 +85,7 @@ class _LiveLocationBadgeState extends State<LiveLocationBadge> {
   Widget build(BuildContext context) {
     const radius = 12.0;
     final statusText = _hasError
-        ? 'NO GPS'
+        ? tr('NO GPS')
         : (_routePoints.isEmpty ? 'GPS...' : 'GPS');
 
     return Container(
