@@ -204,7 +204,11 @@ class TripEvent {
             ? (data['events'] ?? data['rows'] ?? data['items'])
             : null;
     if (list is! List) return [];
-    final events = list.whereType<Map>().map(TripEvent.fromJson).toList();
+    final events = list
+    .whereType()
+    .map((e) => TripEvent.fromJson(Map<String, dynamic>.from(e)))
+    .toList();
+    
     final epoch = DateTime.fromMillisecondsSinceEpoch(0);
     events.sort((a, b) => (a.time ?? epoch).compareTo(b.time ?? epoch));
     return events;
@@ -452,7 +456,10 @@ class ApiService {
             ? (data['trips'] ?? data['rows'] ?? data['items'] ?? data['data'])
             : null;
     if (list is! List) throw ApiException(tr('Unexpected reply from the server.'));
-    final trips = list.whereType<Map>().map(Trip.fromJson).toList();
+    final trips = list
+        .whereType()
+        .map((e) => Trip.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
     final epoch = DateTime.fromMillisecondsSinceEpoch(0);
     trips.sort((a, b) => (b.startTime ?? epoch).compareTo(a.startTime ?? epoch));
     return trips;

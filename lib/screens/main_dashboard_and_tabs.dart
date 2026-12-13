@@ -472,11 +472,13 @@ class _LastTripCard extends StatefulWidget {
   @override
   State<_LastTripCard> createState() => _LastTripCardState();
 }
+
 class _LastTripCardState extends State<_LastTripCard> {
   late Future<List<Trip>> _trips = _loadTrips();
 
   Future<List<Trip>> _loadTrips() async {
     final localTrips = await LocalTripStore.getTrips();
+    final deletedIds = await LocalTripStore.getDeletedTripIds();
     List<Trip> remoteTrips = const [];
     Object? remoteError;
 
@@ -492,6 +494,7 @@ class _LastTripCardState extends State<_LastTripCard> {
 
     final mergedById = <String, Trip>{};
     for (final t in [...remoteTrips, ...localTrips]) {
+      if (t.id.isNotEmpty && deletedIds.contains(t.id)) continue;
       mergedById[t.id] = t;
     }
 
@@ -550,7 +553,6 @@ class _LastTripCardState extends State<_LastTripCard> {
       ],
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -902,11 +904,13 @@ class TripHistoryScreen extends StatefulWidget {
   @override
   State<TripHistoryScreen> createState() => _TripHistoryScreenState();
 }
+
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
   late Future<List<Trip>> _trips = _loadTrips();
 
   Future<List<Trip>> _loadTrips() async {
     final localTrips = await LocalTripStore.getTrips();
+    final deletedIds = await LocalTripStore.getDeletedTripIds();
     List<Trip> remoteTrips = const [];
     Object? remoteError;
 
@@ -921,7 +925,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     }
 
     final mergedById = <String, Trip>{};
-    for (final t in [...localTrips, ...remoteTrips]) {
+    for (final t in [...remoteTrips, ...localTrips]) {
+      if (t.id.isNotEmpty && deletedIds.contains(t.id)) continue;
       mergedById[t.id] = t;
     }
 
@@ -943,7 +948,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       // The error state shows it.
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1073,8 +1077,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
             await Navigator.of(context).push(fadeRoute(TripSummaryScreen(trip: trip)));
             if (mounted) _reload();
           },
-
-          
           child: Container(
             padding: const EdgeInsets.all(AppSpacing.spaceMd),
             decoration: BoxDecoration(
@@ -1331,9 +1333,23 @@ class _SettingsScreenState extends State<SettingsScreen>
                 backgroundColor: AppColorsDark.dangerSolid,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
+              onPressed: () async {
+                List<String> knownIds = const [];
+                try {
+                  final remote = await ApiService.getTrips();
+                  knownIds = remote.map((t) => t.id).toList();
+                } catch (_) {}
+
+                await LocalTripStore.clearTrips(
+                  userId: ApiService.currentUser?.id,
+                  extraTripIdsToHide: knownIds,
+                );
+
+                if (!mounted) return;
                 setState(() => _tripDataCleared = true);
-                Navigator.of(dialogContext).pop();
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(tr('Trip data deleted'))),
                 );
@@ -1442,9 +1458,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                 trailingText: _tripDataCleared ? tr('Cleared') : null,
                 onTap: _confirmDeleteTripData,
               ),
-              SizedBox(height: AppSpacing.spaceLg),
+              const SizedBox(height: AppSpacing.spaceLg),
               Text(tr('ACCOUNT'), style: AppTextStyles.overline),
-              SizedBox(height: AppSpacing.spaceXs),
+              const SizedBox(height: AppSpacing.spaceXs),
               _SettingsRow(
                 iconAsset: 'assets/icons/ic_logout.svg',
                 title: tr('Sign out'),
@@ -1452,7 +1468,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 onTap: _signOut,
               ),
             ]),
-            SizedBox(height: AppSpacing.spaceLg),
+            const SizedBox(height: AppSpacing.spaceLg),
           ],
         ),
       ),
@@ -1491,7 +1507,7 @@ class _LanguageOptionTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.symmetric(
+        padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.spaceMd,
           vertical: AppSpacing.spaceSm,
         ),
@@ -1513,9 +1529,9 @@ class _LanguageOptionTile extends StatelessWidget {
                 Text(subtitle, style: AppTextStyles.caption),
               ],
             ),
-            Spacer(),
+            const Spacer(),
             if (isSelected)
-              Icon(
+              const Icon(
                 Icons.check_circle,
                 color: AppColorsDark.accentDefault,
                 size: 20,
@@ -1546,7 +1562,7 @@ class _SettingsRow extends StatelessWidget {
       child: GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.symmetric(
+        padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.spaceMd,
           vertical: AppSpacing.spaceMd,
         ),
@@ -1561,23 +1577,23 @@ class _SettingsRow extends StatelessWidget {
               iconAsset,
               width: 18,
               height: 18,
-              colorFilter: ColorFilter.mode(
+              colorFilter: const ColorFilter.mode(
                 AppColorsDark.textSecondary,
                 BlendMode.srcIn,
               ),
             ),
-            SizedBox(width: AppSpacing.spaceSm),
+            const SizedBox(width: AppSpacing.spaceSm),
             Text(title, style: AppTextStyles.bodyDefault),
-            Spacer(),
+            const Spacer(),
             if (trailingText != null) ...[
               Text(trailingText!, style: AppTextStyles.caption),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
             ],
             FlipInRtl(child: SvgPicture.asset(
               'assets/icons/ic_chevron_right.svg',
               width: 16,
               height: 16,
-              colorFilter: ColorFilter.mode(
+              colorFilter: const ColorFilter.mode(
                 AppColorsDark.textSecondary,
                 BlendMode.srcIn,
               ),

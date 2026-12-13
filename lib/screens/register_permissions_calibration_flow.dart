@@ -972,15 +972,18 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       });
     }
   }
-
   Future<void> _onCalibrated() async {
     if (!mounted) return;
     setState(() => _phase = _CalibPhase.done);
     HapticFeedback.mediumImpact();
-    await LocalPrefs.setCalibrated(true);
+    await LocalPrefs.setCalibrated(
+      true,
+      userId: ApiService.currentUser?.id,
+    );
     await Future.delayed(ms(900));
     _goToDashboard();
   }
+ 
 
   void _goToDashboard() {
     if (_navigated || !mounted || _phase != _CalibPhase.done) return;
