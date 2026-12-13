@@ -259,16 +259,20 @@ class GuardBrain {
 // والتطبيق (ai_bridge.dart) هو اللي بيحفظه. الـ package مبيحفظش رحلات.
 
 class GuardState {
-  final GuardLevel level;        // calibrating, safe, warning, drowsy, critical, phone
-  final String reasonKey;        // 'eyes_closed', 'head_down', 'yawns', 'perclos', 'phone', 'face_lost'...
-  final bool faceFound, inPosition, shouldBeep, faceOutOfView;
-  final double ear, mar, perclos, eyeClosedSec, headTiltSec, phoneScore, phoneSec;
-  final double calibrationProgress;    // 0..1
-  final List<String> positionHints;    // 'Move closer', 'Raise your head', ... (بالإنجليزي، والشاشة بتعمل tr())
-  final Rect? faceBox, phoneBox;       // للرسم
-  final DriverProfile? newProfile;     // بيتملى لما الـ calibration تخلص بنجاح
+  final GuardLevel level;          // calibrating, safe, warning, drowsy, critical, phone
+  final GuardReason reason;        // none, eyesClosed, headDown, headBack, headSide, yawn, manyYawns, perclos, faceLost, phone
+  final bool shouldBeep, faceFound, faceOutOfView, inPosition;
+  final double? ear, mar, pitch, roll, perclos;   // null لو مفيش وش
+  final double eyeClosedSec, headTiltSec, phoneScore, phoneSec;
+  final CalibrationStatus calibrationStatus;     // notNeeded, inProgress, succeeded, failed
+  final double calibrationProgress;              // 0..1
+  final List<String> positionHints;              // 'Move closer', 'Raise your head', ... (بالإنجليزي، والشاشة بتعمل tr())
+  final Rect? faceBox, phoneBox;                 // للرسم
+  ...
 }
 ```
+
+الشكل الكامل في الكود: [`packages/ai_engine/lib/src/guard_state.dart`](../packages/ai_engine/lib/src/guard_state.dart). الـ `DriverProfile` بيتحفظ جوه الـ package، والشاشة بتعرف النتيجة من `calibrationStatus` بس.
 
 ### الشاشات
 | الشاشة | دلوقتي | بعد الربط |
