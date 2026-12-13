@@ -12,8 +12,9 @@ dependencies:
     sdk: flutter
   # Same version as the app, so there is only one camera plugin.
   camera: ^0.11.0
+  # Runs the .tflite models (person 1). Android + iOS.
+  tflite_flutter: ^0.11.0
   # Added in Phase 1/2 (see docs/TEAM_SPLIT.md):
-  #   tflite_flutter        (person 1: the models)
   #   shared_preferences    (person 2: the driver profile)
 
 dev_dependencies:
@@ -22,6 +23,6 @@ dev_dependencies:
   flutter_lints: ^4.0.0
 
 flutter:
-  # Phase 1: the .tflite models go in assets/models/ and are listed here:
-  # assets:
-  #   - assets/models/
+  # Read in the app as 'packages/ai_engine/assets/models/<name>.tflite'.
+  assets:
+    - assets/models/
