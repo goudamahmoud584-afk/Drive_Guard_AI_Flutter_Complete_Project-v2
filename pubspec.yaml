@@ -20,6 +20,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   audioplayers: ^6.8.1
+  # On-device AI (drowsiness + phone). Owned by the AI team: docs/TEAM_SPLIT.md
+  ai_engine:
+    path: packages/ai_engine
 
 dev_dependencies:
   flutter_test:
