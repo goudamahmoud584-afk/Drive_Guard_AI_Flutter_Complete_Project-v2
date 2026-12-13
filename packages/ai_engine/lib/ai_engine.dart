@@ -10,6 +10,12 @@ export 'src/frame_result.dart';
 export 'src/frame_source.dart';
 export 'src/guard_state.dart';
 
+// "The eyes" (person 1): camera + models.
+export 'src/camera_frames.dart' show CameraFrame, Affine;
+export 'src/face_debug_screen.dart' show FaceDebugScreen;
+export 'src/face_landmarker.dart' show FaceLandmarker, FaceLandmarkResult, FaceRoi, ModelRunner;
+export 'src/phone_detector.dart' show PhoneDetector;
+
 // "The brain" (person 2): the Step 6 / Step 7 logic.
 export 'src/calibrator.dart' show Calibrator, CalibrationResult;
 export 'src/driver_profile.dart';
