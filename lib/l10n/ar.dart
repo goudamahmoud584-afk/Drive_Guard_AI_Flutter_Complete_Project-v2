@@ -71,6 +71,8 @@ const Map<String, String> arabic = {
   'Please enter your full name': 'أدخل اسمك الكامل',
   'Password must be at least 8 characters': 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل',
   'Confirm password': 'تأكيد كلمة المرور',
+  'Show password': 'إظهار كلمة المرور',
+  'Hide password': 'إخفاء كلمة المرور',
   'Please confirm your password': 'أعد كتابة كلمة المرور',
   'Passwords do not match': 'كلمتا المرور غير متطابقتين',
   'I agree to the Terms and Privacy Policy. Only trip summaries are shared, never video.':

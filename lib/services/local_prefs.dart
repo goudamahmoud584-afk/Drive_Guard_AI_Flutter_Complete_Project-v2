@@ -119,7 +119,7 @@ class LocalTripStore {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
       final trips = decoded
-          .whereType()
+          .whereType<Map>()
           .map((item) => Trip.fromJson(Map<String, dynamic>.from(item)))
           .toList();
       final epoch = DateTime.fromMillisecondsSinceEpoch(0);

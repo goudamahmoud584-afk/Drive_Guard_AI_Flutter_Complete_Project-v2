@@ -2,6 +2,17 @@ import 'package:drive_guard_ai/services/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a non-object item in the events list is skipped, not a crash', () {
+    final events = TripEvent.listFrom([
+      {'type': 'PHONE_USE', 'time': '2026-12-10T08:10:00Z'},
+      'junk',
+      null,
+      {'type': 'EYE_CLOSURE', 'time': '2026-12-10T08:05:00Z'},
+    ]);
+    expect(events.length, 2);
+    expect(events.first.type, 'EYE_CLOSURE');
+  });
+
   test('reads the backend-plan field names', () {
     final t = Trip.fromJson({
       'id': 't1',
