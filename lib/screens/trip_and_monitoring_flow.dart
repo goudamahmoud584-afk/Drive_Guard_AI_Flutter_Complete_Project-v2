@@ -19,7 +19,7 @@ import 'top_trip_camera_preview.dart';
 import 'trip_status_bar.dart';
 import '../l10n/tr.dart';
 import '../widgets/flip_in_rtl.dart';
-
+import '../services/local_prefs.dart';
 class TripTimerController {
   static final Stopwatch _stopwatch = Stopwatch();
 
@@ -34,6 +34,8 @@ class TripTimerController {
 
   static double _totalDistanceMeters = 0;
 
+  static final List<TripEvent> _currentEvents = <TripEvent>[];
+
   static final ValueNotifier<int> elapsedSeconds =
       ValueNotifier<int>(0);
 
@@ -42,6 +44,30 @@ class TripTimerController {
 
   /// True from [start] until [stop].
   static bool get isRunning => _stopwatch.isRunning;
+
+  static List<TripEvent> get events => List.unmodifiable(_currentEvents);
+
+  static int get drowsyAlertsCount =>
+      _currentEvents.where((e) => !e.isPhone).length;
+
+  static int get phoneAlertsCount =>
+      _currentEvents.where((e) => e.isPhone).length;
+
+  static void recordEvent({
+    required String type,
+    double? durationSec,
+    RiskLevel? severity,
+  }) {
+    if (!isRunning && startedAt == null) return;
+    _currentEvents.add(
+      TripEvent(
+        type: type.toUpperCase(),
+        time: DateTime.now(),
+        durationSec: durationSec,
+        severity: severity,
+      ),
+    );
+  }
 
   static Future<void> start() async {
     _timer?.cancel();
@@ -64,12 +90,13 @@ class TripTimerController {
 
     _totalDistanceMeters = 0;
     _lastPosition = null;
+    _currentEvents.clear();
 
     _keepScreenOn(true);
 
     _timer = Timer.periodic(
-  const Duration(seconds: 1),
-  (timer) async {
+      const Duration(seconds: 1),
+      (timer) async {
         elapsedSeconds.value =
             _stopwatch.elapsed.inSeconds;
       },
@@ -143,9 +170,9 @@ class TripTimerController {
 
             final speedKmh = speed * 3.6;
 
-if (speedKmh > 120) {
-  return;
-}
+            if (speedKmh > 120) {
+              return;
+            }
           }
 
           _totalDistanceMeters += distance;
@@ -214,7 +241,6 @@ if (speedKmh > 120) {
         '${secs.toString().padLeft(2, '0')}';
   }
 }
-
 // 09 Start Trip · Countdown
 class StartTripCountdownScreen extends StatefulWidget {
   const StartTripCountdownScreen({super.key});
@@ -949,10 +975,13 @@ class _FullScreenAlert extends StatefulWidget {
 class _FullScreenAlertState extends State<_FullScreenAlert> {
   Timer? _haptics;
   bool _dismissed = false;
-
   @override
   void initState() {
     super.initState();
+    TripTimerController.recordEvent(
+      type: widget.heavy ? 'EYE_CLOSURE' : 'PHONE_USE',
+      severity: widget.heavy ? RiskLevel.high : RiskLevel.medium,
+    );
     _buzz();
     _haptics = Timer.periodic(ms(900), (_) => _buzz());
     AlarmSound.play(widget.heavy ? AlarmKind.drowsy : AlarmKind.phone);
@@ -1248,14 +1277,36 @@ class _StopTripHoldScreenState extends State<StopTripHoldScreen>
       if (mounted && !_done) Navigator.of(context).maybePop();
     }
   }
-
-  void _complete() {
+  Future<void> _complete() async {
     if (_done) return;
     _done = true;
     HapticFeedback.mediumImpact();
     TripTimerController.stop();
+
+    final recordedEvents = List<TripEvent>.from(TripTimerController.events);
+    final draftTrip = Trip(
+      id: '',
+      status: 'ENDED',
+      startTime: TripTimerController.startedAt,
+      endTime: TripTimerController.endedAt,
+      distanceKm: TripTimerController.distanceKm.value,
+      drowsyCount: TripTimerController.drowsyAlertsCount,
+      phoneCount: TripTimerController.phoneAlertsCount,
+    );
+
+    final savedTrip = await LocalTripStore.saveTrip(
+      draftTrip,
+      events: recordedEvents,
+    );
+
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
-      fadeRoute(const TripSummaryScreen()),
+      fadeRoute(
+        TripSummaryScreen(
+          trip: savedTrip,
+          localEvents: recordedEvents,
+        ),
+      ),
       (route) => route.isFirst,
     );
   }
@@ -1390,10 +1441,13 @@ class _StopTripHoldScreenState extends State<StopTripHoldScreen>
 //   be uploaded until the backend adds POST /trips, so the screen says so
 //   instead of claiming it was uploaded.
 class TripSummaryScreen extends StatefulWidget {
-  const TripSummaryScreen({super.key, this.trip});
+  const TripSummaryScreen({super.key, this.trip, this.localEvents});
 
   /// The trip from the list; null = the trip that just ended on this phone.
   final Trip? trip;
+
+  /// Locally recorded alert events for a trip saved on this phone.
+  final List<TripEvent>? localEvents;
 
   @override
   State<TripSummaryScreen> createState() => _TripSummaryScreenState();
@@ -1427,6 +1481,18 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
         duration: Duration(seconds: TripTimerController.elapsedSeconds.value),
       );
     }
+
+    if (widget.localEvents != null || listed.id.startsWith('local_')) {
+      final events =
+          widget.localEvents ?? await LocalTripStore.getTripEvents(listed.id);
+      return _SummaryData(
+        listed,
+        events,
+        fromServer: false,
+        duration: listed.duration,
+      );
+    }
+
     final results = await Future.wait([
       ApiService.getTrip(listed.id),
       // A trip still opens if only its events fail to load.
@@ -1559,6 +1625,8 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
     final drowsy = math.max(trip.drowsyCount, drowsyFromEvents);
     final phone = math.max(trip.phoneCount, phoneFromEvents);
     final total = drowsy + phone;
+    final hasLocalData = d.events.isNotEmpty || trip.id.startsWith('local_');
+    final showAlerts = d.fromServer || hasLocalData;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1701,7 +1769,8 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
               child: Entrance(
                 delay: ms(610),
                 child: _SummaryMetricBox(
-                  value: d.fromServer ? '$total' : '–',
+                  value: showAlerts ? '$total' : '–',
+                  
                   label: tr('Alerts'),
                 ),
               ),

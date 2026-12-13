@@ -17,6 +17,8 @@ import 'onboarding_and_login_flow.dart';
 import 'register_permissions_calibration_flow.dart';
 import '../l10n/tr.dart';
 import '../widgets/flip_in_rtl.dart';
+import '../services/local_prefs.dart';
+
 
 class MainDashboardShell extends StatefulWidget {
   const MainDashboardShell({super.key});
@@ -470,11 +472,39 @@ class _LastTripCard extends StatefulWidget {
   @override
   State<_LastTripCard> createState() => _LastTripCardState();
 }
-
 class _LastTripCardState extends State<_LastTripCard> {
-  late Future<List<Trip>> _trips = ApiService.getTrips();
+  late Future<List<Trip>> _trips = _loadTrips();
 
-  void _retry() => setState(() => _trips = ApiService.getTrips());
+  Future<List<Trip>> _loadTrips() async {
+    final localTrips = await LocalTripStore.getTrips();
+    List<Trip> remoteTrips = const [];
+    Object? remoteError;
+
+    try {
+      remoteTrips = await ApiService.getTrips();
+    } catch (e) {
+      remoteError = e;
+    }
+
+    if (remoteTrips.isEmpty && localTrips.isEmpty && remoteError != null) {
+      throw remoteError;
+    }
+
+    final mergedById = <String, Trip>{};
+    for (final t in [...remoteTrips, ...localTrips]) {
+      mergedById[t.id] = t;
+    }
+
+    final all = mergedById.values.toList()
+      ..sort((a, b) {
+        final aTime = a.startTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.startTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+    return all;
+  }
+
+  void _retry() => setState(() => _trips = _loadTrips());
 
   Widget _shell({required Widget child, VoidCallback? onTap, bool chevron = false}) {
     final card = Container(
@@ -520,6 +550,7 @@ class _LastTripCardState extends State<_LastTripCard> {
       ],
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -871,12 +902,40 @@ class TripHistoryScreen extends StatefulWidget {
   @override
   State<TripHistoryScreen> createState() => _TripHistoryScreenState();
 }
-
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
-  late Future<List<Trip>> _trips = ApiService.getTrips();
+  late Future<List<Trip>> _trips = _loadTrips();
+
+  Future<List<Trip>> _loadTrips() async {
+    final localTrips = await LocalTripStore.getTrips();
+    List<Trip> remoteTrips = const [];
+    Object? remoteError;
+
+    try {
+      remoteTrips = await ApiService.getTrips();
+    } catch (e) {
+      remoteError = e;
+    }
+
+    if (remoteTrips.isEmpty && localTrips.isEmpty && remoteError != null) {
+      throw remoteError;
+    }
+
+    final mergedById = <String, Trip>{};
+    for (final t in [...localTrips, ...remoteTrips]) {
+      mergedById[t.id] = t;
+    }
+
+    final all = mergedById.values.toList()
+      ..sort((a, b) {
+        final aTime = a.startTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.startTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+    return all;
+  }
 
   Future<void> _reload() async {
-    final next = ApiService.getTrips();
+    final next = _loadTrips();
     setState(() => _trips = next);
     try {
       await next;
@@ -884,6 +943,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       // The error state shows it.
     }
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -1009,7 +1069,12 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       delay: ms(350 + 80 * step),
       child: PressScale.row(
         child: GestureDetector(
-          onTap: () => Navigator.of(context).push(fadeRoute(TripSummaryScreen(trip: trip))),
+          onTap: () async {
+            await Navigator.of(context).push(fadeRoute(TripSummaryScreen(trip: trip)));
+            if (mounted) _reload();
+          },
+
+          
           child: Container(
             padding: const EdgeInsets.all(AppSpacing.spaceMd),
             decoration: BoxDecoration(
