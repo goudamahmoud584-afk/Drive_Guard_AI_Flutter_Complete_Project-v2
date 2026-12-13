@@ -12,9 +12,10 @@ dependencies:
     sdk: flutter
   # Same version as the app, so there is only one camera plugin.
   camera: ^0.11.0
+  # The driver profile (person 2). Same version as the app.
+  shared_preferences: ^2.3.2
   # Added in Phase 1/2 (see docs/TEAM_SPLIT.md):
   #   tflite_flutter        (person 1: the models)
-  #   shared_preferences    (person 2: the driver profile)
 
 dev_dependencies:
   flutter_test:
