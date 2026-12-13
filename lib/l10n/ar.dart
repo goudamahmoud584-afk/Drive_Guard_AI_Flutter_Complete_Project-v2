@@ -3,6 +3,7 @@
 /// `{name}` placeholders must stay as they are.
 const Map<String, String> arabic = {
   // Navigation
+  'Invite code (optional)': 'رمز الدعوة (اختياري)',
   'Home': 'الرئيسية',
   'History': 'السجل',
   'Settings': 'الإعدادات',

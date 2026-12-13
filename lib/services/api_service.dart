@@ -429,6 +429,27 @@ class ApiService {
     return _saveSession(data);
   }
 
+  /// `POST /auth/accept-invite`: joins the company that invited this driver
+  /// from the dashboard. [code] is the invite code, for example `4ZC8-V2`.
+  /// The driver's name is already on the invite, so it is not sent.
+  static Future<AppUser> acceptInvite({
+    required String code,
+    required String email,
+    required String password,
+  }) async {
+    final data = await _send(
+      'POST',
+      '/auth/accept-invite',
+      auth: false,
+      body: {
+        'code': code.trim(),
+        'email': email.trim(),
+        'password': password,
+      },
+    );
+    return _saveSession(data);
+  }
+
   /// `POST /auth/forgot-password`. The backend answers 200 for any email.
   static Future<void> forgotPassword(String email) async {
     await _send(

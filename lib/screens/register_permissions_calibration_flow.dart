@@ -29,6 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
+  final TextEditingController _inviteController = TextEditingController();
   bool _agreedToTerms = false;
   SubmitState _submit = SubmitState.idle;
 
@@ -38,6 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _inviteController.dispose();
     super.dispose();
   }
 
@@ -48,11 +50,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _submit = SubmitState.loading);
     try {
-      final user = await withMinSpin(ApiService.register(
-        name: _nameController.text,
-        email: _emailController.text,
-        password: _passwordController.text,
-      ));
+      // A code from the company's dashboard joins that company. Without one,
+      // this is a private driver with no company.
+      final inviteCode = _inviteController.text.trim();
+      final user = await withMinSpin(
+        inviteCode.isEmpty
+            ? ApiService.register(
+                name: _nameController.text,
+                email: _emailController.text,
+                password: _passwordController.text,
+              )
+            : ApiService.acceptInvite(
+                code: inviteCode,
+                email: _emailController.text,
+                password: _passwordController.text,
+              ),
+      );
       final next = await screenAfterSignIn(user);
       if (!mounted) return;
       setState(() => _submit = SubmitState.success);
@@ -146,6 +159,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     controller: _nameController,
                     iconAsset: 'assets/icons/ic_user.svg',
                     validator: (value) {
+                      // The invite already carries the name.
+                      if (_inviteController.text.trim().isNotEmpty) return null;
                       if (value == null || value.trim().isEmpty) {
                         return tr('Please enter your full name');
                       }
@@ -211,6 +226,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       }
                       return null;
                     },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.spaceMd),
+                field(
+                  3,
+                  _LabeledField(
+                    label: tr('Invite code (optional)'),
+                    controller: _inviteController,
+                    iconAsset: 'assets/icons/ic_users.svg',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.spaceMd),
