@@ -9,6 +9,7 @@ import 'screens/trip_and_monitoring_flow.dart';
 import 'services/alarm_sound.dart';
 import 'services/api_service.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_text_styles.dart';
 import 'theme/motion.dart';
 
 /// Lets code outside the widget tree (the session-expired handler) navigate.
@@ -86,7 +87,8 @@ class _DriveGuardAppState extends State<DriveGuardApp> {
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: AppColorsDark.bgCanvas,
-        fontFamily: 'Inter',
+        fontFamily: AppTextStyles.fontFamily,
+        fontFamilyFallback: AppTextStyles.fontFamilyFallback,
         colorScheme: const ColorScheme.dark(
           primary: AppColorsDark.accentDefault,
           secondary: AppColorsDark.safeDefault,

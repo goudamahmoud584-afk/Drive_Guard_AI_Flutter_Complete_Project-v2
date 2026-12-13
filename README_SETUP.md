@@ -1,7 +1,7 @@
 # Drive Guard AI - Flutter Project Setup
 
 1. Copy the `assets/` folder from `Drive Guard - Flutter handoff.zip` into the root of this project folder (next to `pubspec.yaml` and `lib/`).
-2. If you haven't added the `.ttf` font files yet, either place `Inter-*.ttf` inside `assets/fonts/` or temporarily comment out the `fonts:` section in `pubspec.yaml` (the UI will cleanly fall back to system sans-serif while keeping all exact weights and sizes).
+2. Fonts are bundled in `assets/fonts/` (Inter for Latin text and numbers, IBM Plex Sans Arabic for Arabic) and registered in `pubspec.yaml`; nothing to add.
 3. Open this folder in Visual Studio Code and run:
    ```bash
    flutter pub get

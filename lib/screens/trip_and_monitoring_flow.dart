@@ -447,6 +447,7 @@ class _CountdownNumber extends StatelessWidget {
       '$number',
       style: const TextStyle(
         fontFamily: AppTextStyles.fontFamily,
+        fontFamilyFallback: AppTextStyles.fontFamilyFallback,
         fontWeight: FontWeight.w700,
         fontSize: 96,
         color: AppColorsDark.textPrimary,

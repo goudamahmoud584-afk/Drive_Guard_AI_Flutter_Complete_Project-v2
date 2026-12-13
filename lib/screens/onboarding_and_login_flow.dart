@@ -349,6 +349,7 @@ class _AlarmVisual extends StatelessWidget {
                   tr('{n}s', {'n': (counting * 2).toStringAsFixed(1)}),
                   style: TextStyle(
                     fontFamily: AppTextStyles.fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                     fontWeight: FontWeight.w700,
                     fontSize: 72,
                     height: 1.05,
