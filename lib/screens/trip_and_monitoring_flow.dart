@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:ai_engine/ai_engine.dart' show GuardLevel, GuardReason, GuardState;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../services/ai_session.dart';
 import '../services/alarm_sound.dart';
 import '../services/api_service.dart';
 import '../services/trip_format.dart';
@@ -29,6 +31,11 @@ class TripTimerController {
 
   static DateTime? startedAt;
   static DateTime? endedAt;
+
+  /// Local id of the running trip, fixed from [start]. The draft saves
+  /// during the trip (ai_bridge.dart) and the final save use the same id,
+  /// so they update one trip instead of making two.
+  static String? tripId;
 
   static Position? _lastPosition;
 
@@ -53,16 +60,18 @@ class TripTimerController {
   static int get phoneAlertsCount =>
       _currentEvents.where((e) => e.isPhone).length;
 
+  /// [time]: when the event STARTED (the AI engine sends it). Default: now.
   static void recordEvent({
     required String type,
     double? durationSec,
     RiskLevel? severity,
+    DateTime? time,
   }) {
     if (!isRunning && startedAt == null) return;
     _currentEvents.add(
       TripEvent(
         type: type.toUpperCase(),
-        time: DateTime.now(),
+        time: time ?? DateTime.now(),
         durationSec: durationSec,
         severity: severity,
       ),
@@ -84,6 +93,7 @@ class TripTimerController {
 
     startedAt = DateTime.now();
     endedAt = null;
+    tripId = 'local_${startedAt!.millisecondsSinceEpoch}';
 
     elapsedSeconds.value = 0;
     distanceKm.value = 0;
@@ -264,6 +274,9 @@ class _StartTripCountdownScreenState extends State<StartTripCountdownScreen>
   @override
   void initState() {
     super.initState();
+    // The engine starts here, so it is ready (and the face found) when the
+    // trip starts.
+    if (AiSession.enabled) unawaited(AiSession.start(calibration: false));
     _count.forward().whenComplete(_finish);
   }
 
@@ -286,6 +299,7 @@ class _StartTripCountdownScreenState extends State<StartTripCountdownScreen>
     // Left during the green flash (Back or Cancel): the trip had already
     // started, so end it instead of leaving it running unseen.
     if (_tripStarted && !_handedOver) TripTimerController.stop();
+    if (!_handedOver && AiSession.enabled) unawaited(AiSession.stop());
     _count.dispose();
     _flash.dispose();
     super.dispose();
@@ -346,18 +360,28 @@ class _StartTripCountdownScreenState extends State<StartTripCountdownScreen>
                       ),
                     ),
                     const SizedBox(height: AppSpacing.spaceMd),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const LiveDot(color: AppColorsDark.safeDefault),
-                        const SizedBox(width: 8),
-                        Text(
-                          tr('Face found · camera ready'),
-                          style: AppTextStyles.labelDefault.copyWith(
-                            color: AppColorsDark.safeDefault,
-                          ),
-                        ),
-                      ],
+                    ValueListenableBuilder<GuardState?>(
+                      valueListenable: AiSession.state,
+                      builder: (context, state, _) {
+                        // Without the engine the old text stays as it was.
+                        final found = !AiSession.enabled || (state?.faceFound ?? false);
+                        final color = found
+                            ? AppColorsDark.safeDefault
+                            : AppColorsDark.warningDefault;
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            LiveDot(color: color),
+                            const SizedBox(width: 8),
+                            Text(
+                              found
+                                  ? tr('Face found · camera ready')
+                                  : tr('Looking for your face…'),
+                              style: AppTextStyles.labelDefault.copyWith(color: color),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: AppSpacing.spaceSm),
                     Text(
@@ -644,6 +668,83 @@ class _TripBottomPanel extends StatelessWidget {
   }
 }
 
+/// The 4 trip screens the engine moves between.
+enum _TripScreen { safe, warning, drowsy, phone }
+
+_TripScreen _screenFor(GuardLevel level) => switch (level) {
+      GuardLevel.warning => _TripScreen.warning,
+      GuardLevel.drowsy || GuardLevel.critical => _TripScreen.drowsy,
+      GuardLevel.phone => _TripScreen.phone,
+      GuardLevel.safe || GuardLevel.calibrating => _TripScreen.safe,
+    };
+
+Widget _tripScreenWidget(_TripScreen screen) => switch (screen) {
+      _TripScreen.safe => const LiveMonitoringSafeScreen(),
+      _TripScreen.warning => const LiveMonitoringWarningScreen(),
+      _TripScreen.drowsy => const AlertDrowsinessScreen(),
+      _TripScreen.phone => const AlertPhoneUseScreen(),
+    };
+
+/// With the AI engine on: opens the trip screen that matches the engine's
+/// level (Safe, Warning, Drowsiness alert, Phone alert) in place of
+/// [current], as soon as the level changes. Without the engine: just [child].
+class _FollowGuardLevel extends StatefulWidget {
+  const _FollowGuardLevel({required this.current, required this.child});
+
+  final _TripScreen current;
+  final Widget child;
+
+  @override
+  State<_FollowGuardLevel> createState() => _FollowGuardLevelState();
+}
+
+class _FollowGuardLevelState extends State<_FollowGuardLevel> {
+  bool _left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!AiSession.enabled) return;
+    AiSession.state.addListener(_onState);
+    // The level may already be another one (e.g. a warning during the
+    // countdown).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onState());
+  }
+
+  void _onState() {
+    final state = AiSession.state.value;
+    if (_left || !mounted || state == null) return;
+    final want = _screenFor(state.level);
+    if (want == widget.current) return;
+    // Not while another screen is on top (e.g. "Hold to stop trip"): the
+    // next state after it closes will do it.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _left = true;
+    Navigator.of(context).pushReplacement(fadeRoute(_tripScreenWidget(want)));
+  }
+
+  @override
+  void dispose() {
+    AiSession.state.removeListener(_onState);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The warning text for each reason (with the engine on).
+String _warningText(GuardReason? reason) => switch (reason) {
+      GuardReason.eyesClosed => tr('Your eyes are closing. Stay awake.'),
+      GuardReason.headDown ||
+      GuardReason.headBack ||
+      GuardReason.headSide =>
+        tr('Keep your head up. Look at the road.'),
+      GuardReason.faceLost => tr('Your face is not visible. Look at the road.'),
+      GuardReason.phone => tr('Put the phone down.'),
+      _ => tr('Tired? Take a break soon.'),
+    };
+
 // 10 Live Monitoring · Safe
 class LiveMonitoringSafeScreen extends StatefulWidget {
   const LiveMonitoringSafeScreen({super.key});
@@ -660,7 +761,9 @@ class _LiveMonitoringSafeScreenState extends State<LiveMonitoringSafeScreen> {
   Widget build(BuildContext context) {
     final bool isCameraActive = _cameraStatus.startsWith('Camera on');
 
-    return _TripBackGuard(
+    return _FollowGuardLevel(
+      current: _TripScreen.safe,
+      child: _TripBackGuard(
       child: Scaffold(
       backgroundColor: AppColorsDark.bgSurface,
       body: Column(
@@ -764,6 +867,7 @@ class _LiveMonitoringSafeScreenState extends State<LiveMonitoringSafeScreen> {
         ],
       ),
       ),
+      ),
     );
   }
 }
@@ -787,7 +891,9 @@ class _LiveMonitoringWarningScreenState
 
   @override
   Widget build(BuildContext context) {
-    return _TripBackGuard(
+    return _FollowGuardLevel(
+      current: _TripScreen.warning,
+      child: _TripBackGuard(
       child: Scaffold(
       backgroundColor: AppColorsDark.bgSurface,
       body: Column(
@@ -795,8 +901,8 @@ class _LiveMonitoringWarningScreenState
           Expanded(
             flex: 6,
             child: GestureDetector(
-              // Demo only until the detection engine drives the states.
-              onTap: () {
+              // Demo only when the detection engine is off.
+              onTap: AiSession.enabled ? null : () {
                 Navigator.of(context).pushReplacement(
                   fadeRoute(const AlertDrowsinessScreen()),
                 );
@@ -922,10 +1028,16 @@ class _LiveMonitoringWarningScreenState
                         const SizedBox(height: AppSpacing.spaceXs),
                         Entrance(
                           delay: ms(350),
-                          child: Text(
-                            tr('Tired? Take a break soon.'),
-                            style: AppTextStyles.bodyDefault.copyWith(
-                              color: AppColorsDark.textOnWarning,
+                          child: ValueListenableBuilder<GuardState?>(
+                            valueListenable: AiSession.state,
+                            builder: (context, state, _) => Text(
+                              AiSession.enabled
+                                  ? _warningText(state?.reason)
+                                  : tr('Tired? Take a break soon.'),
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.bodyDefault.copyWith(
+                                color: AppColorsDark.textOnWarning,
+                              ),
                             ),
                           ),
                         ),
@@ -939,6 +1051,7 @@ class _LiveMonitoringWarningScreenState
           ),
           const Expanded(flex: 4, child: _TripBottomPanel()),
         ],
+      ),
       ),
       ),
     );
@@ -976,9 +1089,15 @@ class _FullScreenAlert extends StatefulWidget {
 class _FullScreenAlertState extends State<_FullScreenAlert> {
   Timer? _haptics;
   bool _dismissed = false;
+  /// With the AI engine on, ai_bridge.dart plays the sound, buzzes and
+  /// records the event, and the alert closes by itself when the driver is
+  /// fine again. This screen only shows it.
+  bool get _engine => AiSession.enabled;
+
   @override
   void initState() {
     super.initState();
+    if (_engine) return;
     TripTimerController.recordEvent(
       type: widget.heavy ? 'EYE_CLOSURE' : 'PHONE_USE',
       severity: widget.heavy ? RiskLevel.high : RiskLevel.medium,
@@ -997,7 +1116,7 @@ class _FullScreenAlertState extends State<_FullScreenAlert> {
   }
 
   void _dismiss() {
-    if (_dismissed) return;
+    if (_dismissed || _engine) return;
     _dismissed = true;
     _haptics?.cancel();
     AlarmSound.stop();
@@ -1010,16 +1129,19 @@ class _FullScreenAlertState extends State<_FullScreenAlert> {
   @override
   void dispose() {
     _haptics?.cancel();
-    AlarmSound.stop();
+    if (!_engine) AlarmSound.stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final on = widget.onColor;
-    // Back does what a tap does: stop the alarm, back to Safe.
-    return _TripBackGuard(
-      onBack: _dismiss,
+    // Back does what a tap does: stop the alarm, back to Safe. With the
+    // engine on, Back opens "Hold to stop trip" like the other trip screens.
+    return _FollowGuardLevel(
+      current: widget.heavy ? _TripScreen.drowsy : _TripScreen.phone,
+      child: _TripBackGuard(
+      onBack: _engine ? null : _dismiss,
       child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _dismiss,
@@ -1101,6 +1223,7 @@ class _FullScreenAlertState extends State<_FullScreenAlert> {
                   ),
                 ),
                 const Spacer(),
+                if (!_engine) ...[
                 Entrance(
                   delay: ms(400),
                   child: PressScale(
@@ -1137,11 +1260,13 @@ class _FullScreenAlertState extends State<_FullScreenAlert> {
                     ),
                   ),
                 ),
+                ],
                 const SizedBox(height: AppSpacing.spaceLg),
               ],
             ),
           ),
         ),
+      ),
       ),
       ),
     );
@@ -1282,11 +1407,12 @@ class _StopTripHoldScreenState extends State<StopTripHoldScreen>
     if (_done) return;
     _done = true;
     HapticFeedback.mediumImpact();
+    if (AiSession.enabled) await AiSession.stop();
     TripTimerController.stop();
 
     final recordedEvents = List<TripEvent>.from(TripTimerController.events);
     final draftTrip = Trip(
-      id: '',
+      id: TripTimerController.tripId ?? '',
       status: 'ENDED',
       startTime: TripTimerController.startedAt,
       endTime: TripTimerController.endedAt,

@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:ai_engine/ai_engine.dart' show allPositionHints;
 import 'package:drive_guard_ai/l10n/ar.dart';
 import 'package:drive_guard_ai/l10n/tr.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,12 @@ void main() {
     final texts = _textsInCode();
     expect(texts.length, greaterThan(150));
     final missing = texts.where((t) => !arabic.containsKey(t)).toList();
+    expect(missing, isEmpty);
+  });
+
+  test('every calibration hint of the AI engine has an Arabic translation', () {
+    // The screen shows them with tr(hint), so they are not tr('...') literals.
+    final missing = allPositionHints.where((h) => !arabic.containsKey(h)).toList();
     expect(missing, isEmpty);
   });
 

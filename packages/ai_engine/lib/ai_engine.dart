@@ -20,6 +20,8 @@ export 'src/phone_detector.dart' show PhoneDetector;
 export 'src/calibrator.dart' show Calibrator, CalibrationResult;
 export 'src/driver_profile.dart';
 export 'src/drowsiness.dart';
+export 'src/fake_frame_source.dart' show FakeFrameSource, FakeScenario, FakeSegment, fakeLandmarks;
+export 'src/guard_brain.dart';
 export 'src/guard_config.dart';
 export 'src/head_pose.dart' show HeadPose, estimateHeadPose, headPoseOf, modelPoints3d;
 export 'src/measurements.dart';
