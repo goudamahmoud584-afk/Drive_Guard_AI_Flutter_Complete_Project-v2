@@ -11,6 +11,8 @@ MediaPipe on a real photo, WITHOUT a phone (tflite_flutter cannot run in
     python tool/face_check.py run <model.tflite> <input.f32> <output_prefix>
         runs a model on a float32 tensor and writes every output as .f32
 
+Also used by tool/phone_check_test.dart (the phone model).
+
 Needs: numpy, opencv-python, mediapipe, ai-edge-litert (same as the Python
 project) and matplotlib (only for its sample photo).
 """
@@ -51,6 +53,22 @@ def prepare(out_dir):
             res = fm.process(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
         lm = res.multi_face_landmarks[0].landmark
         expected["refined" if refine else "plain"] = [[p.x * w, p.y * h] for p in lm[:468]]
+    # 4. What MediaPipe's ObjectDetector (Step 7's phone detector) finds with
+    #    efficientdet_lite0. The photo has no phone, so tool/phone_check_test
+    #    checks the decoding on the "person" class (same code, other label).
+    from mediapipe.tasks.python import BaseOptions, vision
+    model = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "models",
+                         "efficientdet_lite0.tflite")
+    det = vision.ObjectDetector.create_from_options(vision.ObjectDetectorOptions(
+        base_options=BaseOptions(model_asset_buffer=open(model, "rb").read()),
+        category_allowlist=["person"], score_threshold=0.1, max_results=1))
+    found = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB,
+                                data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))).detections
+    if found:
+        b = found[0].bounding_box
+        expected["person"] = {"score": found[0].categories[0].score,
+                              "box": [b.origin_x, b.origin_y, b.origin_x + b.width,
+                                      b.origin_y + b.height]}
     with open(os.path.join(out_dir, "expected.json"), "w") as f:
         json.dump(expected, f)
     print(f"frame {w}x{h}, raw {rw}x{rh}")

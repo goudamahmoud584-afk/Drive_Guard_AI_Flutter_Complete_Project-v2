@@ -42,6 +42,12 @@ class Affine {
     final padY = (tensorSize - h / scale) / 2;
     return Affine(scale, 0, -padX * scale, 0, scale, -padY * scale);
   }
+
+  /// Tensor pixel -> frame pixel for the whole [w] x [h] frame squeezed into
+  /// a [tensorSize] square (aspect ratio NOT kept, like MediaPipe's
+  /// ObjectDetector does).
+  factory Affine.stretch(int w, int h, int tensorSize) =>
+      Affine(w / tensorSize, 0, 0, 0, h / tensorSize, 0);
 }
 
 /// One camera image. Valid only while the camera callback runs (the planes
