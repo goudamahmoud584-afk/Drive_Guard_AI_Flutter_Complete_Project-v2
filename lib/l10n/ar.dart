@@ -298,4 +298,24 @@ const Map<String, String> arabic = {
   'Something went wrong ({code}).': 'حدث خطأ ({code}).',
   'Server did not return a login token.': 'لم يُرجع الخادم بيانات الدخول.',
   'Unexpected reply from the server.': 'ردّ غير متوقع من الخادم.',
+
+  // AI engine: calibration hints (checkPosition in packages/ai_engine)
+  'Put your face inside the oval': 'ضع وجهك داخل الإطار',
+  'Move closer to the camera': 'اقترب من الكاميرا',
+  'Move back from the camera': 'ابتعد قليلاً عن الكاميرا',
+  'Move right': 'تحرّك لليمين',
+  'Move left': 'تحرّك لليسار',
+  'Move down a little': 'انزل قليلاً',
+  'Move up a little': 'ارتفع قليلاً',
+  'Look straight at the camera': 'انظر مباشرةً إلى الكاميرا',
+  'Raise your head': 'ارفع رأسك',
+  'Lower your head': 'اخفض رأسك',
+  'Keep your head straight': 'اجعل رأسك مستقيماً',
+  'Calibration failed. Try again.': 'فشلت المعايرة. حاول مرة أخرى.',
+
+  // AI engine: warning reasons
+  'Your eyes are closing. Stay awake.': 'عيناك تُغلقان. ابقَ مستيقظاً.',
+  'Keep your head up. Look at the road.': 'ارفع رأسك وانظر إلى الطريق.',
+  'Your face is not visible. Look at the road.': 'وجهك غير ظاهر. انظر إلى الطريق.',
+  'Put the phone down.': 'ضع الهاتف جانباً.',
 };

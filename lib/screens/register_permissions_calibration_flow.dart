@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:ai_engine/ai_engine.dart' show CalibrationStatus;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../services/ai_session.dart';
 import '../services/api_service.dart';
 import '../services/local_prefs.dart';
 import '../theme/app_colors.dart';
@@ -909,8 +911,10 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 }
 
 // 07 Calibration Screen
-// Until the Kotlin engine exists this is a timed demo: "searching" for
-// 1.6 s, then 5 s of progress. The engine will drive the same states.
+// With the AI engine on (AiSession.enabled) the engine drives it: the oval is
+// red while the face is out of position, the hint says what to fix, and the
+// progress only counts while the driver is in position. Without the engine
+// it is the old timed demo: "searching" for 1.6 s, then 5 s of progress.
 class CalibrationScreen extends StatefulWidget {
   const CalibrationScreen({super.key, this.fromSettings = false});
 
@@ -921,7 +925,7 @@ class CalibrationScreen extends StatefulWidget {
   State<CalibrationScreen> createState() => _CalibrationScreenState();
 }
 
-enum _CalibPhase { searching, learning, done }
+enum _CalibPhase { searching, learning, done, failed }
 
 class _CalibrationScreenState extends State<CalibrationScreen>
     with SingleTickerProviderStateMixin {
@@ -937,14 +941,24 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   _CalibPhase _phase = _CalibPhase.searching;
   bool _navigated = false;
 
+  // ---- AI engine (AiSession.enabled) ----
+  bool get _engine => AiSession.enabled;
+  List<String> _hints = const [];
+  bool _faceFound = false;
+
   @override
   void initState() {
     super.initState();
     _progress = AnimationController(vsync: this, duration: _learnTime)
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _onCalibrated();
+        if (status == AnimationStatus.completed && !_engine) _onCalibrated();
       });
     _initializeCameraFuture = _initFrontCamera();
+    if (_engine) {
+      AiSession.state.addListener(_onAiState);
+      unawaited(AiSession.start(calibration: true));
+      return;
+    }
     _searchTimer = Timer(_searchTime, () {
       if (!mounted) return;
       setState(() => _phase = _CalibPhase.learning);
@@ -996,10 +1010,43 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       });
     }
   }
+  void _onAiState() {
+    final s = AiSession.state.value;
+    if (!mounted || s == null || _phase == _CalibPhase.done) return;
+    switch (s.calibrationStatus) {
+      case CalibrationStatus.succeeded:
+      case CalibrationStatus.notNeeded:
+        _progress.value = 1.0;
+        unawaited(_onCalibrated());
+      case CalibrationStatus.failed:
+        if (_phase != _CalibPhase.failed) {
+          setState(() => _phase = _CalibPhase.failed);
+        }
+      case CalibrationStatus.inProgress:
+        _progress.value = s.calibrationProgress;
+        setState(() {
+          _hints = s.positionHints;
+          _faceFound = s.faceFound;
+          _phase = s.inPosition ? _CalibPhase.learning : _CalibPhase.searching;
+        });
+    }
+  }
+
+  /// Calibration failed (too few good frames): nothing was saved; start over.
+  void _retry() {
+    setState(() {
+      _phase = _CalibPhase.searching;
+      _hints = const [];
+    });
+    _progress.value = 0;
+    unawaited(AiSession.start(calibration: true));
+  }
+
   Future<void> _onCalibrated() async {
-    if (!mounted) return;
+    if (!mounted || _phase == _CalibPhase.done) return;
     setState(() => _phase = _CalibPhase.done);
     HapticFeedback.mediumImpact();
+    if (_engine) await AiSession.profileSaved; // the driver profile is on the phone
     await LocalPrefs.setCalibrated(
       true,
       userId: ApiService.currentUser?.id,
@@ -1026,20 +1073,35 @@ class _CalibrationScreenState extends State<CalibrationScreen>
 
   @override
   void dispose() {
+    if (_engine) {
+      AiSession.state.removeListener(_onAiState);
+      unawaited(AiSession.stop());
+    }
     _searchTimer?.cancel();
     _progress.dispose();
     _cameraController?.dispose();
     super.dispose();
   }
 
-  Color get _phaseColor =>
-      _phase == _CalibPhase.searching ? const Color(0xFF737373) : AppColorsDark.safeDefault;
+  Color get _phaseColor => switch (_phase) {
+        _CalibPhase.searching =>
+          _outOfPosition ? AppColorsDark.dangerDefault : const Color(0xFF737373),
+        _CalibPhase.failed => AppColorsDark.dangerDefault,
+        _ => AppColorsDark.safeDefault,
+      };
+
+  /// The engine sees the face, but not in the right place or angle.
+  bool get _outOfPosition => _engine && _faceFound && _phase == _CalibPhase.searching;
 
   String get _instruction {
     if (_cameraError != null) return tr('Camera unavailable');
     switch (_phase) {
       case _CalibPhase.searching:
+        // Engine hints are English keys, translated in lib/l10n/ar.dart.
+        if (_engine && _hints.isNotEmpty) return tr(_hints.first);
         return tr('Looking for your face…');
+      case _CalibPhase.failed:
+        return tr('Calibration failed. Try again.');
       case _CalibPhase.learning:
         return tr('Hold still · face found');
       case _CalibPhase.done:
@@ -1115,7 +1177,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
           alignment: Alignment.center,
           children: [
             content,
-            IgnorePointer(child: _FaceOval(phase: _phase)),
+            IgnorePointer(child: _FaceOval(phase: _phase, outOfPosition: _outOfPosition)),
           ],
         );
       },
@@ -1174,7 +1236,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_phase != _CalibPhase.searching && _cameraError == null) ...[
+                        if ((_phase == _CalibPhase.learning || _phase == _CalibPhase.done) &&
+                            _cameraError == null) ...[
                           Entrance(
                             type: EntranceType.pop,
                             child: SizedBox(
@@ -1249,6 +1312,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 animation: _progress,
                 builder: (context, _) {
                   final done = _phase == _CalibPhase.done;
+                  final failed = _phase == _CalibPhase.failed;
                   final secondsLeft =
                       (_learnTime.inSeconds * (1 - _progress.value)).ceil();
                   return PressScale(
@@ -1257,7 +1321,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                       width: double.infinity,
                       child: TweenAnimationBuilder<Color?>(
                         tween: ColorTween(
-                          end: done
+                          end: done || failed
                               ? AppColorsDark.accentDefault
                               : const Color.fromARGB(255, 78, 76, 76),
                         ),
@@ -1272,9 +1336,13 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                             ),
                             elevation: 0,
                           ),
-                          onPressed: done ? _goToDashboard : null,
+                          onPressed: done ? _goToDashboard : (failed ? _retry : null),
                           child: Text(
-                            done ? tr('Done') : tr('Calibrating… {n} s left', {'n': secondsLeft}),
+                            done
+                                ? tr('Done')
+                                : failed
+                                    ? tr('Try again')
+                                    : tr('Calibrating… {n} s left', {'n': secondsLeft}),
                             style: AppTextStyles.bodyStrong.copyWith(
                               color: const Color.fromARGB(255, 7, 7, 7),
                             ),
@@ -1298,20 +1366,25 @@ class _CalibrationScreenState extends State<CalibrationScreen>
 /// Dashed oval that rotates while searching (one turn every 6 s), then turns
 /// green, pulses an outer glow (1600 ms) and shows a scan band (1800 ms).
 class _FaceOval extends StatelessWidget {
-  const _FaceOval({required this.phase});
+  const _FaceOval({required this.phase, this.outOfPosition = false});
 
   final _CalibPhase phase;
+
+  /// Face seen but out of position (AI engine): the dashed oval is red.
+  final bool outOfPosition;
 
   @override
   Widget build(BuildContext context) {
     const size = Size(150, 190);
-    if (phase == _CalibPhase.searching) {
+    if (phase == _CalibPhase.searching || phase == _CalibPhase.failed) {
       return Loop(
         duration: const Duration(seconds: 6),
         builder: (context, t, _) => CustomPaint(
           size: size,
           painter: _OvalPainter(
-            color: const Color(0xFF737373),
+            color: outOfPosition || phase == _CalibPhase.failed
+                ? AppColorsDark.dangerDefault
+                : const Color(0xFF737373),
             dashed: true,
             rotation: t,
           ),
