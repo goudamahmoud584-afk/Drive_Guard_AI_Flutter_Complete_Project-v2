@@ -31,6 +31,9 @@ class _MainDashboardShellState extends State<MainDashboardShell> {
   int _selectedIndex = 0;
   int _homeVisits = 0; // bumps when the driver comes back to Home
 
+  /// The cut-off trip is looked for once per app run.
+  static bool _checkedUnfinished = false;
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +45,87 @@ class _MainDashboardShellState extends State<MainDashboardShell> {
         if (mounted) setState(() {});
       }).catchError((_) {});
     }
+    if (!_checkedUnfinished) {
+      _checkedUnfinished = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askToContinueTrip());
+    }
+  }
+
+  /// The app was closed in the middle of a trip: continue it or end it.
+  /// Trips cut off longer ago are ended on their own.
+  Future<void> _askToContinueTrip() async {
+    final Trip? trip;
+    try {
+      trip = await TripTimerController.unfinishedTrip();
+    } catch (e) {
+      debugPrint('Unfinished trip: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (trip == null) {
+      setState(() => _homeVisits++); // a trip may have been ended: reload
+      return;
+    }
+    final last = trip.endTime ?? DateTime.now();
+    final minutes = DateTime.now().difference(last).inMinutes;
+    final keepGoing = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: AppColorsDark.bgSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: const BorderSide(color: AppColorsDark.borderDefault),
+          ),
+          title: Text(tr('Unfinished trip'), style: AppTextStyles.headingH3),
+          content: Text(
+            minutes < 1
+                ? tr('Your trip from {time} was cut off just now. Continue it?',
+                    {'time': TripTimerController.formatClock(trip!.startTime)})
+                : tr('Your trip from {time} was cut off {n} min ago. Continue it?', {
+                    'time': TripTimerController.formatClock(trip!.startTime),
+                    'n': minutes,
+                  }),
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColorsDark.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                tr('End trip'),
+                style: AppTextStyles.labelDefault.copyWith(
+                  color: AppColorsDark.textSecondary,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColorsDark.safeSolid,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(tr('Continue trip')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (keepGoing != true) {
+      await TripTimerController.closeUnfinished(trip);
+      if (mounted) setState(() => _homeVisits++);
+      return;
+    }
+    final events = await LocalTripStore.getTripEvents(trip.id);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      fadeRoute(StartTripCountdownScreen(resume: trip, resumeEvents: events)),
+    );
+    if (mounted) setState(() => _homeVisits++);
   }
 
   @override

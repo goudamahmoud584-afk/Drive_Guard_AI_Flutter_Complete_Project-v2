@@ -78,7 +78,93 @@ class TripTimerController {
     );
   }
 
-  static Future<void> start() async {
+  /// Time the trip ran before [resume]; the stopwatch counts from there.
+  static Duration _offset = Duration.zero;
+  static Duration get _elapsed => _offset + _stopwatch.elapsed;
+  static int _ticks = 0;
+
+  /// The running trip is saved (status ACTIVE) this often, and at the start,
+  /// so a trip cut off (app killed, phone off) can be continued or closed
+  /// later: see [unfinishedTrip]. Its endTime is the last save.
+  static const int draftEverySec = 30;
+
+  /// A cut-off trip can be continued this long after its last save; older
+  /// ones are closed on their own.
+  static const Duration resumeWithin = Duration(minutes: 10);
+
+  static Future<void> _draftSaving = Future.value();
+
+  /// Completes when the draft saves started so far are written.
+  static Future<void> get draftsSaved => _draftSaving;
+
+  /// Saves the running trip and its events so far (status ACTIVE, endTime
+  /// now). The final save at the end of the trip uses the same id and
+  /// replaces it; wait for [draftsSaved] first. Saves run one after another,
+  /// so an older draft never overwrites a newer one.
+  static Future<void> saveDraft() {
+    final id = tripId;
+    if (id == null || endedAt != null) return _draftSaving; // none / ended
+    final trip = Trip(
+      id: id,
+      status: 'ACTIVE',
+      startTime: startedAt,
+      endTime: DateTime.now(),
+      distanceKm: distanceKm.value,
+      drowsyCount: drowsyAlertsCount,
+      phoneCount: phoneAlertsCount,
+    );
+    final events = List<TripEvent>.from(_currentEvents);
+    return _draftSaving = _draftSaving
+        .then((_) => LocalTripStore.saveTrip(trip, events: events))
+        .then((_) {}, onError: (Object e) => debugPrint('Trip draft: $e'));
+  }
+
+  /// The newest trip left ACTIVE by an app closed mid-trip, if it can still
+  /// be continued ([resumeWithin]). Every other ACTIVE trip is closed here.
+  static Future<Trip?> unfinishedTrip({DateTime? now}) async {
+    if (isRunning) return null;
+    final at = now ?? DateTime.now();
+    final active = (await LocalTripStore.getTrips())
+        .where((t) => t.status.toUpperCase() == 'ACTIVE')
+        .toList();
+    Trip? found;
+    for (final t in active) {
+      final last = t.endTime;
+      final fresh = last != null && at.difference(last) <= resumeWithin;
+      if (fresh && found == null) {
+        found = t; // getTrips is newest first
+      } else {
+        await closeUnfinished(t);
+      }
+    }
+    return found;
+  }
+
+  /// Saves a cut-off trip as ENDED at its last save, keeping its events.
+  static Future<Trip> closeUnfinished(Trip trip) async {
+    final events = await LocalTripStore.getTripEvents(trip.id);
+    return LocalTripStore.saveTrip(
+      Trip(
+        id: trip.id,
+        status: 'ENDED',
+        startTime: trip.startTime,
+        endTime: trip.endTime ?? trip.startTime,
+        distanceKm: trip.distanceKm,
+        drowsyCount: trip.drowsyCount,
+        phoneCount: trip.phoneCount,
+      ),
+      events: events,
+    );
+  }
+
+  static Future<void> start() => _begin();
+
+  /// Continues a cut-off trip: same id, start time, events and distance.
+  /// The time the app was closed counts as trip time.
+  static Future<void> resume(Trip trip, List<TripEvent> events) =>
+      _begin(resumed: trip, events: events);
+
+  static Future<void> _begin({Trip? resumed, List<TripEvent> events = const []}) async {
     _timer?.cancel();
 
     final oldSubscription = _positionSubscription;
@@ -91,26 +177,33 @@ class TripTimerController {
     _stopwatch.reset();
     _stopwatch.start();
 
-    startedAt = DateTime.now();
+    final now = DateTime.now();
+    startedAt = resumed?.startTime ?? now;
     endedAt = null;
-    tripId = 'local_${startedAt!.millisecondsSinceEpoch}';
+    tripId = resumed?.id ?? 'local_${now.millisecondsSinceEpoch}';
+    _offset = resumed == null ? Duration.zero : now.difference(startedAt!);
+    if (_offset.isNegative) _offset = Duration.zero;
+    _ticks = 0;
 
-    elapsedSeconds.value = 0;
-    distanceKm.value = 0;
+    elapsedSeconds.value = _elapsed.inSeconds;
+    _totalDistanceMeters = (resumed?.distanceKm ?? 0) * 1000;
+    distanceKm.value = _totalDistanceMeters / 1000;
 
-    _totalDistanceMeters = 0;
     _lastPosition = null;
-    _currentEvents.clear();
+    _currentEvents
+      ..clear()
+      ..addAll(events);
 
     _keepScreenOn(true);
 
     _timer = Timer.periodic(
       const Duration(seconds: 1),
       (timer) async {
-        elapsedSeconds.value =
-            _stopwatch.elapsed.inSeconds;
+        elapsedSeconds.value = _elapsed.inSeconds;
+        if (++_ticks % draftEverySec == 0) unawaited(saveDraft());
       },
     );
+    unawaited(saveDraft());
 
     await startTracking();
   }
@@ -224,8 +317,7 @@ class TripTimerController {
       unawaited(subscription.cancel());
     }
 
-    elapsedSeconds.value =
-        _stopwatch.elapsed.inSeconds;
+    elapsedSeconds.value = _elapsed.inSeconds;
   }
 
   static String formatClock(DateTime? date) {
@@ -253,7 +345,12 @@ class TripTimerController {
 }
 // 09 Start Trip · Countdown
 class StartTripCountdownScreen extends StatefulWidget {
-  const StartTripCountdownScreen({super.key});
+  const StartTripCountdownScreen({super.key, this.resume, this.resumeEvents = const []});
+
+  /// A cut-off trip to continue (TripTimerController.unfinishedTrip) instead
+  /// of starting a new one, with its saved events.
+  final Trip? resume;
+  final List<TripEvent> resumeEvents;
 
   @override
   State<StartTripCountdownScreen> createState() =>
@@ -284,7 +381,10 @@ class _StartTripCountdownScreenState extends State<StartTripCountdownScreen>
     if (!mounted || _cancelled) return;
     HapticFeedback.mediumImpact();
     _tripStarted = true;
-    final started = TripTimerController.start();
+    final resume = widget.resume;
+    final started = resume == null
+        ? TripTimerController.start()
+        : TripTimerController.resume(resume, widget.resumeEvents);
     await _flash.forward();
     await started;
     if (!mounted || _cancelled) return;
@@ -1445,6 +1545,7 @@ class _StopTripHoldScreenState extends State<StopTripHoldScreen>
     HapticFeedback.mediumImpact();
     if (AiSession.enabled) await AiSession.stop();
     TripTimerController.stop();
+    await TripTimerController.draftsSaved; // a late draft must not undo ENDED
 
     final recordedEvents = List<TripEvent>.from(TripTimerController.events);
     final draftTrip = Trip(

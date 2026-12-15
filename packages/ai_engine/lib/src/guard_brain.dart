@@ -167,7 +167,8 @@ class GuardBrain {
             config: config);
         inPosition = hints.isEmpty;
       }
-      detector.update(ear, mar, pitch, t, roll: roll, inPosition: inPosition);
+      detector.update(ear, mar, pitch, t,
+          roll: roll, yaw: pose?.yaw, inPosition: inPosition);
       box = faceBox(lm, f.width, f.height);
     } else {
       detector.faceLost(t);

@@ -121,6 +121,9 @@ class AiSession {
         'phone=${f(s.phoneScore, 2)}/${f(s.phoneSec, 1)}s calib=${s.calibrationStatus.name} '
         '${f(s.calibrationProgress, 2)} | profile earThr=${f(p?.earThreshold)} '
         'baseEar=${f(p?.baselineEar)} basePitch=${f(p?.baselinePitch, 1)} baseRoll=${f(p?.baselineRoll, 1)} '
+        'head0=${f(brain.detector.headPitch0, 1)}/${f(brain.detector.headRoll0, 1)}'
+        '${brain.detector.tripPitch == null ? '' : '(trip)'} '
+        'yaw=${f(brain.detector.lastYaw, 1)}/${f(brain.detector.tripYaw, 1)} '
         'latency=${f(s.lastAlarmLatencyMs, 0)}ms'
         '${_speed()}');
   }

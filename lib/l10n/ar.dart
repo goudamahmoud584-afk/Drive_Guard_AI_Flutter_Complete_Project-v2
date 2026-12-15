@@ -318,4 +318,11 @@ const Map<String, String> arabic = {
   'Keep your head up. Look at the road.': 'ارفع رأسك وانظر إلى الطريق.',
   'Your face is not visible. Look at the road.': 'وجهك غير ظاهر. انظر إلى الطريق.',
   'Put the phone down.': 'ضع الهاتف جانباً.',
+  'Unfinished trip': 'رحلة لم تكتمل',
+  'Your trip from {time} was cut off just now. Continue it?':
+      'انقطعت رحلتك التي بدأت الساعة {time} للتو. هل تريد متابعتها؟',
+  'Your trip from {time} was cut off {n} min ago. Continue it?':
+      'انقطعت رحلتك التي بدأت الساعة {time} منذ {n} دقيقة. هل تريد متابعتها؟',
+  'End trip': 'إنهاء الرحلة',
+  'Continue trip': 'متابعة الرحلة',
 };
