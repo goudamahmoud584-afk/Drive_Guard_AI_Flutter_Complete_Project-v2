@@ -106,15 +106,28 @@ class AiSession {
         'eyeSec=${f(s.eyeClosedSec, 1)} headSec=${f(s.headTiltSec, 1)} '
         'phone=${f(s.phoneScore, 2)}/${f(s.phoneSec, 1)}s calib=${s.calibrationStatus.name} '
         '${f(s.calibrationProgress, 2)} | profile earThr=${f(p?.earThreshold)} '
-        'baseEar=${f(p?.baselineEar)} basePitch=${f(p?.baselinePitch, 1)} baseRoll=${f(p?.baselineRoll, 1)}');
+        'baseEar=${f(p?.baselineEar)} basePitch=${f(p?.baselinePitch, 1)} baseRoll=${f(p?.baselineRoll, 1)}'
+        '${_speed()}');
+  }
+
+  /// Where the time of a face frame goes (worker ms) and how many frames
+  /// the camera sent / the face worker had no time for.
+  static String _speed() {
+    final st = _cam?.stats.value;
+    if (st == null) return '';
+    final r = st.last;
+    String m(double v) => v.toStringAsFixed(0);
+    return ' | ms total=${m(r.totalMs)} prep=${m(r.prepareMs)} lm=${m(r.landmarkMs)} '
+        'eyes=${m(r.eyesMs)} det=${m(r.detectorMs)} phone=${m(st.lastPhoneMs)} '
+        'cam=${st.cameraFps} phoneFps=${st.phoneFps} dropped=${st.dropped}';
   }
 
   /// Completes when the calibrated profile is saved on the phone.
   static Future<void> get profileSaved => _brain?.profileSaved ?? Future.value();
 
-  // Camera size while tuning: --dart-define=AI_RES=high (720x1280) or medium (480x720).
+  // Camera size: high (720x1280) by default; --dart-define=AI_RES=medium for 480x720.
   static ResolutionPreset get _resolution =>
-      const String.fromEnvironment('AI_RES') == 'high' ? ResolutionPreset.high : ResolutionPreset.medium;
+      const String.fromEnvironment('AI_RES') == 'medium' ? ResolutionPreset.medium : ResolutionPreset.high;
 
   static FrameSource _source(bool calibration) {
     if (usesCamera) return CameraFrameSource(resolution: _resolution);

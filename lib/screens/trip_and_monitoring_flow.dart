@@ -560,6 +560,11 @@ class _TripBackGuard extends StatelessWidget {
 }
 
 /// Status icon: pop, then breathe, with two ripples behind it.
+///
+/// With the real camera (AI_SOURCE=camera) it only pops in and then stays
+/// still, like with "Remove animations" on: the endless ripple + breathe
+/// redraw the screen all trip long and took the CPU from the face models
+/// (realme RMX3741: 11 FPS with them, 15 FPS without).
 class _StatusIcon extends StatelessWidget {
   const _StatusIcon({required this.asset, required this.rippleColor});
 
@@ -568,6 +573,14 @@ class _StatusIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AiSession.usesCamera) {
+      return Entrance(
+        type: EntranceType.pop,
+        delay: ms(100),
+        duration: ms(600),
+        child: SvgPicture.asset(asset, width: 72, height: 72),
+      );
+    }
     return SizedBox(
       width: 72,
       height: 72,
@@ -587,6 +600,27 @@ class _StatusIcon extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The camera tile (same size and corner as on Safe) on the warning and
+/// alert screens, so the driver still sees the camera during an alert.
+/// Real camera only (AI_SOURCE=camera): there the tile shows the engine's
+/// camera. Without the engine each tile opens its own camera, and two
+/// screens cross-fading would open it twice.
+class _AlertCameraTile extends StatelessWidget {
+  const _AlertCameraTile();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AiSession.usesCamera) return const SizedBox.shrink();
+    return const Padding(
+      padding: EdgeInsets.only(top: AppSpacing.spaceSm),
+      child: Align(
+        alignment: AlignmentDirectional.topEnd,
+        child: TopTripCameraPreview(size: 92, height: 120),
       ),
     );
   }
@@ -970,6 +1004,7 @@ class _LiveMonitoringWarningScreenState
                             ),
                           ],
                         ),
+                        const _AlertCameraTile(),
                         const Spacer(),
                         SizedBox(
                           width: 72,
@@ -1158,6 +1193,7 @@ class _FullScreenAlertState extends State<_FullScreenAlert> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceLg),
             child: Column(
               children: [
+                const _AlertCameraTile(),
                 const Spacer(),
                 widget.icon,
                 const SizedBox(height: AppSpacing.spaceLg),

@@ -41,8 +41,8 @@ class _Avg {
 // To try other thread counts: --dart-define=FACE_THREADS=2 --dart-define=PHONE_THREADS=1
 const int _faceThreads = int.fromEnvironment('FACE_THREADS', defaultValue: 2);
 const int _phoneThreads = int.fromEnvironment('PHONE_THREADS', defaultValue: 1);
-// --dart-define=AI_RES=high (720x1280), --dart-define=SHARP_EYES=false
-const String _res = String.fromEnvironment('AI_RES', defaultValue: 'medium');
+// --dart-define=AI_RES=medium (480x720), --dart-define=SHARP_EYES=false
+const String _res = String.fromEnvironment('AI_RES', defaultValue: 'high');
 const bool _sharpEyes = bool.fromEnvironment('SHARP_EYES', defaultValue: true);
 
 class _FaceDebugScreenState extends State<FaceDebugScreen> {

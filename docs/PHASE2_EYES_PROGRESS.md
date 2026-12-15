@@ -1,8 +1,8 @@
 # Phase 2، الشخص الأول ("يشوف"): اللي اتعمل واللي فاضل
 
-آخر تحديث: 15 ديسمبر 2026 (بالليل).
+آخر تحديث: 15 ديسمبر 2026، الساعة 19:30.
 
-البرانش المحلي `ai/eyes-phase2`، متفرّع من `main` بعد PR #6. الشغل متعمله commit على البرانش ده، بس **لسه متعملهوش push ومفيش PR**.
+البرانش المحلي `ai/eyes-phase2`، متفرّع من `main` بعد PR #6. فيه 2 commits، بس **لسه متعملهوش push ومفيش PR**.
 
 الموبايل اللي اتجرب عليه: realme RMX3741 (Dimensity، والـ adb serial بتاعه `KFNFTWBQ9LIZV4EM`). كل الأرقام اللي تحت اتقاست عليه وبـ build من نوع release.
 
@@ -17,7 +17,7 @@
 | `packages/ai_engine/lib/src/phone_detector.dart` | متعدّل | فك موديل الموبايل efficientdet_lite0: الـ 19206 anchor، وبيرجّع أعلى score لـ "cell phone" ومعاه الـ box. ده نفس اللي Python بيعمله: `category_allowlist=["cell phone"]` و `score_threshold=0.1` و `max_results=1`. الـ input من ‎-1 لـ 1، والصورة كلها بتتمط على المربع من غير letterbox |
 | `packages/ai_engine/lib/src/camera_frames.dart` | متعدّل | ضفت `Affine.stretch` |
 | `packages/ai_engine/lib/src/guard_worker.dart` | جديد | الموديلات شغالة في isolate. `FrameProcessor` بيشغّل الوش و/أو الموبايل، و`GuardWorker` هو الـ isolate نفسه |
-| `packages/ai_engine/lib/src/camera_frame_source.dart` | جديد | `CameraFrameSource implements FrameSource`. فيه **اتنين workers شغالين بالتوازي**: واحد للوش بـ 2 threads، وواحد للموبايل بـ thread واحد. نتيجة الموبايل بتتحط على أول frame وش بعدها. والـ `CameraController` الوحيد في التطبيق موجود هنا |
+| `packages/ai_engine/lib/src/camera_frame_source.dart` | جديد | `CameraFrameSource implements FrameSource`. فيه **اتنين workers شغالين بالتوازي**: واحد للوش بـ 2 threads، وواحد للموبايل بـ thread واحد. نتيجة الموبايل بتتحط على أول frame وش بعدها. والـ `CameraController` الوحيد في التطبيق موجود هنا. **الدقة الأساسية `ResolutionPreset.high` (720x1280)** |
 | `packages/ai_engine/lib/src/eye_refiner.dart` | جديد | موديل العين `iris_landmark.tflite`: بيحط 16 نقطة دقيقة لكل عين مكان نقط الجفن في الـ 468 نقطة. بيشتغل على **عين واحدة كل frame**، والعينين بيتبادلوا |
 | `packages/ai_engine/assets/models/iris_landmark.tflite` | جديد | موديل العين (2.6 MB). اتنسخ من باكدج mediapipe في Python |
 | `packages/ai_engine/lib/src/face_landmarker.dart` | متعدّل | ضفت `fromBuffers` (عشان الـ isolate) ومعاها `iris` اختياري، و`lastEyesMs` |
@@ -26,8 +26,9 @@
 | `packages/ai_engine/test/phone_detector_test.dart` | جديد | 4 اختبارات: الـ anchors بالمقارنة مع الـ metadata بتاعة الموديل، والفك، و0.1، والـ stretch |
 | `packages/ai_engine/tool/phone_check_test.dart` | جديد | بيقارن موديل الموبايل بـ MediaPipe على صورة. محتاج Python |
 | `packages/ai_engine/tool/face_check.py` و `face_check_test.dart` | متعدّلين | ضفت نتيجة ObjectDetector، واختبار موديل العين قدام `refine_landmarks=True` |
-| `lib/services/ai_session.dart` | متعدّل | ضفت `AI_SOURCE=camera`، و`AiSession.camera` (الكنترولر المشترك)، و`AiSession.error`، و`AI_RES=high`. ومع الكاميرا الحقيقية بيكتب **سطر `AI t=…` في الـ log كل ثانية**: الحالة والـ EAR والـ pitch وعرض الوش والـ FPS والـ profile |
+| `lib/services/ai_session.dart` | متعدّل | ضفت `AI_SOURCE=camera`، و`AiSession.camera` (الكنترولر المشترك)، و`AiSession.error`. الدقة عالية، و`AI_RES=medium` بيرجّعها للعادية. ومع الكاميرا الحقيقية بيكتب **سطر `AI t=…` في الـ log كل ثانية**: الحالة والـ EAR والـ pitch وعرض الوش والـ FPS والـ profile، وفي آخره وقت كل موديل (`ms total= prep= lm= eyes= det= phone=`) وفريمات الكاميرا (`cam=`) |
 | `lib/screens/top_trip_camera_preview.dart` | متعدّل | مع `AI_SOURCE=camera` بيعرض كاميرا الـ engine، ومش بيفتح كاميرا لوحده |
+| `lib/screens/trip_and_monitoring_flow.dart` | متعدّل | مع `AI_SOURCE=camera` بس: (1) أيقونة شاشة "آمن" بتظهر مرة وتثبت، من غير الدواير اللي بتنبض ومن غير الـ breathe. (2) مربع الكاميرا (`_AlertCameraTile`) بقى ظاهر في شاشة التحذير وشاشتين النعاس والتليفون |
 | `lib/screens/register_permissions_calibration_flow.dart` | متعدّل | نفس الكلام في شاشة الـ Calibration |
 
 من غير `--dart-define=AI_SOURCE=...` التطبيق شغال زي ما هو بالظبط.
@@ -54,10 +55,10 @@
 |---|---|
 | كشف الموبايل: الـ score يعلى والـ box يترسم، وينزل لما يتشال | ✅ أعلى score كان 0.55، ومرة تانية 0.74. ولما الموبايل اتشال نزل لأقل من 0.1 |
 | `CameraFrameSource` وشاشة الـ debug بتقرا منه | ✅ |
-| 15 FPS أو أكتر والموديلين شغالين | ✅ من غير موديل العين: 19 لـ 23. ومع موديل العين والدقة العالية: 16 |
-| 10 دقايق من غير crash، والموبايل مش بيسخن | ✅ نفس الـ process طول الوقت، وحرارة البطارية من 32.8° لـ 34.8°، والذاكرة حوالي 185 MB ثابتة، ومفيش errors في الـ log. **ده اتعمل قبل موديل العين** |
-| كاميرا واحدة بين الرحلة والـ Calibration | ✅ الكاميرا الصغيرة اللي في شاشة الرحلة عرضت كاميرا الـ engine، ومحصلش crash |
-| العين المقفولة بتضرب إنذار بعد ثانيتين | ✅ قريب: EAR من 0.07 لـ 0.09. بعيد (الوش حوالي 208 pixel): من 0.13 لـ 0.16، والحد كان 0.234 |
+| 15 FPS أو أكتر والموديلين شغالين | ✅ شاشة الـ debug بموديل العين: 16 بالدقة العالية، و16–17 بالعادية. **التطبيق الكامل** بالدقة العالية: من 15 لـ 16.7 |
+| 10 دقايق من غير crash، والموبايل مش بيسخن | ✅ **اتعاد بموديل العين والدقة العالية في التطبيق الكامل:** نفس الـ process طول الوقت، والبطارية من 22.7° لـ 27.4°، والذاكرة 345–363 MB ثابتة، ومفيش errors. (المرة الأولى، قبل موديل العين وبالدقة العادية في شاشة الـ debug: 19–23 FPS و185 MB) |
+| كاميرا واحدة بين الرحلة والـ Calibration | ✅ الكاميرا الصغيرة اللي في شاشة الرحلة عرضت كاميرا الـ engine، ومحصلش crash. وبقت ظاهرة في شاشات التنبيه كمان |
+| العين المقفولة بتضرب إنذار بعد ثانيتين | ✅ بالدقة العالية: قريب 0.07–0.09، وبعيد (الوش حوالي 208 pixel من 720) 0.13–0.16، والحد 0.234. بالدقة العادية: لو الوش 124 pixel من 480 بيتكشف (0.16–0.19)، ولو 114–118 الـ EAR بيبقى على الحد (0.23–0.28) وفيه قفلات اتفوّتت |
 
 ### قرارات اتاخدت بعد القياس
 
@@ -68,6 +69,9 @@
 | threads 2+1 | جربنا 4+2 وجابت 16 FPS لأن الاتنين بيتزاحموا. و2+1 جابت 21 |
 | موديل العين | من غيره العين المقفولة وإنت بعيد كانت 0.19 لـ 0.25، وده فوق الحد، فمكانش فيه إنذار. موديل Python بتاع العين (`face_landmark_with_attention`) محتاج custom ops، و`tflite_flutter` مش بيدعمها |
 | عين واحدة كل frame | العينين مع بعض كانوا بياخدوا 24 لـ 46 ms، والـ FPS كان 12 لـ 14. ولما بقت عين واحدة بقوا 13 ms، والـ FPS بقى 16 |
+| الدقة العالية هي الأساسية | الـ FPS تقريباً واحد في الدقتين (16 قصاد 16–17)، والعين البعيدة أوضح في العالية. في العادية، العين المقفولة بعيد بتبقى على الحد |
+| وقف الأنيميشن المتكرر في شاشة "آمن" | التطبيق كان 11 FPS والـ debug كانت 16. الدواير اللي بتنبض كانت بترسم الشاشة طول الرحلة، وبتاخد الـ CPU من الموديلات (66 ms لكل frame بدل 40). جربنا "إزالة الرسوم المتحركة" على الموبايل، فالـ FPS طلع 15. الـ GuardBrain مش السبب: 0.44 ms لكل frame على الكمبيوتر |
+| الكاميرا في التنبيهات مع الكاميرا الحقيقية بس | من غير الـ engine كل مربع بيفتح الكاميرا لوحده، ولما شاشتين يبدّلوا مع بعض الكاميرا هتتفتح مرتين |
 
 ---
 
@@ -75,16 +79,11 @@
 
 ### للشخص الأول (الشغل ده)
 
-1. **أنهي دقة كاميرا تبقى الإعداد الأساسي؟** الدقة العادية (480x720) مع موديل العين لسه متقاستش.
-   - قيس الـ FPS بالأمر ده:
-     `flutter build apk --release -t packages/ai_engine/tool/face_debug_main.dart` ثم سطّب.
-   - جرّب العين المقفولة وإنت بعيد في التطبيق، وابنيه **من غير** `AI_RES`.
-   - لو البعيد اتكشف: الدقة العادية تبقى الأساسية.
-   - لو متكشفش: خلي `ResolutionPreset.high` هي الأساسية في `CameraFrameSource`، والمكان ده بيتحدد في `AiSession._resolution`.
-2. **إعادة اختبار الـ 10 دقايق بموديل العين وبالدقة اللي هتختارها.** السكريبت كان بياخد صورة للشاشة كل دقيقة، ويقرا حرارة البطارية بـ `dumpsys battery`، والـ PID، والذاكرة بـ `dumpsys meminfo`.
-3. **push و PR** للبرانش `ai/eyes-phase2`. الـ commit اتعمل خلاص.
+1. ~~أنهي دقة كاميرا~~ ✅ العالية (شوف القرارات).
+2. ~~إعادة اختبار الـ 10 دقايق~~ ✅ اتعمل في التطبيق الكامل (شوف الجدول).
+3. **push و PR** للبرانش `ai/eyes-phase2`. الـ commits اتعملت خلاص.
    - **متضفش** ملفات `linux/` و `macos/` و `windows/` (generated_plugin_registrant). دي فرق line endings بس.
-   - في الـ PR، اكتب قسم لتيم الفلاتر عن التعديل في `top_trip_camera_preview.dart` و `register_permissions_calibration_flow.dart` و `ai_session.dart`.
+   - في الـ PR، اكتب قسم لتيم الفلاتر عن التعديل في `top_trip_camera_preview.dart` و `register_permissions_calibration_flow.dart` و `ai_session.dart` و `trip_and_monitoring_flow.dart`. **قول السبب والأرقام بتاعة وقف الأنيميشن** (11 → 15 FPS)، عشان محدش يرجّعه.
 4. **قول لأحمد** إن الشغل ده اتعمل، عشان محدش يعمله مرتين. البرانش بتاعه `ai/phase1update` مبقاش موجود على GitHub.
 
 ### للشخص التاني (من Phase 2، لسه على الموبايل)
@@ -96,7 +95,11 @@
 
 ### اتلاحظ، ومكانه ضبط Phase 3
 
-- **الـ phone score مش ثابت:** أطول فترة فوق 0.30 كانت حوالي 2.7 ثانية، وشاشة الموبايل محتاجة 3 ثواني. ولحد دلوقتي مطلعش ولا event موبايل في أي رحلة. محتاج ضبط الـ threshold.
+- **الـ phone score مش ثابت:** أطول فترة فوق 0.30 كانت حوالي 2.7 ثانية، وشاشة الموبايل محتاجة 3 ثواني. ولحد دلوقتي مطلعش ولا event موبايل في أي رحلة. في التطبيق الكامل، والتليفون في الإيد قدام الوش، الـ score كان 0.15–0.27، ومن غير تليفون كان 0.00–0.07. الاقتراح: حد حوالي 0.18، وعدّاد يستحمل نزلات قصيرة، وتجربة إن إيد فاضية قدام الوش ميضربش.
+- **الكاميرا بتبعت 20 frame بس في أوضة ضلمة** (الـ debug كانت 27–30). ده سقف للـ FPS حوالي 16–17. لازم يتجرب في العربية بالنهار.
+- **شاشات التنبيه خلفيتها بتنبض** (`_FullScreenAlert`)، والـ FPS بينزل لحوالي 14 وقتها. سبناها لأن النبض هو الإنذار نفسه.
+- **التسطيب بالـ adb بيعلّق** عند "Performing Streamed Install" لحد ما حد يدوس Install على شاشة الموبايل.
+- **الـ log بتاع الموبايل بيتملي** من الـ camera driver (حوالي 20 سطر في الثانية). سجّل `AI t=` على الكمبيوتر وإنت شغال: `adb logcat -v time | grep "AI t="`، وكبّر الـ buffer بـ `adb logcat -G 16M`.
 - **الموبايل في الإيد بيعمل "ميل الرأس" كاذب:** الـ Calibration بتحفظ الزاوية بتاعة لحظتها بس، فلما الموبايل نفسه بيتحرك، الـ pitch بيتغير 20 لـ 30 درجة. على حامل ثابت المشكلة دي مش المفروض تحصل. لازم تتجرب على حامل.
 - **PERCLOS:** بعد قفلتين طوال للعين في أقل من دقيقة، الحالة بتفضل "تحذير" حوالي 30 ثانية. ده نفس منطق Python، فمش غلط. بس خلي بالك منه وإنت بتجرب.
 - **الـ EAR بموديل العين أعلى:** العين المفتوحة بقت حوالي 0.30 بدل 0.25. أي profile اتحفظ قبل موديل العين **لازم يتعمله Calibration من جديد**.
@@ -109,7 +112,7 @@
 ```bash
 # التطبيق بالكاميرا الحقيقية، من غير login (السيرفر واقع)
 flutter build apk --release -t tool/ai_screens_main.dart --dart-define=AI_SOURCE=camera
-#   أضف --dart-define=AI_RES=high للدقة العالية
+#   الدقة عالية؛ أضف --dart-define=AI_RES=medium للعادية
 
 # شاشة الـ debug
 flutter build apk --release -t packages/ai_engine/tool/face_debug_main.dart

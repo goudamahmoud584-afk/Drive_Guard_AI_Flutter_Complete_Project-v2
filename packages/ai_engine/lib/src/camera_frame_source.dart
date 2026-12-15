@@ -60,7 +60,7 @@ class CameraFrameSource implements FrameSource {
   CameraFrameSource({
     this.runner = ModelRunner.cpu,
     this.withPhone = true,
-    this.resolution = ResolutionPreset.medium,
+    this.resolution = ResolutionPreset.high,
     this.faceThreads = 2,
     this.phoneThreads = 1,
     this.sharpEyes = true,
