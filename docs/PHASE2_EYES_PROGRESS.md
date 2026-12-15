@@ -84,7 +84,7 @@
 3. **push و PR** للبرانش `ai/eyes-phase2`. الـ commits اتعملت خلاص.
    - **متضفش** ملفات `linux/` و `macos/` و `windows/` (generated_plugin_registrant). دي فرق line endings بس.
    - في الـ PR، اكتب قسم لتيم الفلاتر عن التعديل في `top_trip_camera_preview.dart` و `register_permissions_calibration_flow.dart` و `ai_session.dart` و `trip_and_monitoring_flow.dart`. **قول السبب والأرقام بتاعة وقف الأنيميشن** (11 → 15 FPS)، عشان محدش يرجّعه.
-4. **قول لأحمد** إن الشغل ده اتعمل، عشان محدش يعمله مرتين. البرانش بتاعه `ai/phase1update` مبقاش موجود على GitHub.
+4. ~~قول لأحمد~~ مش محتاج: الشغل ده هيكمّل فيه صاحب البرانش ده.
 
 ### للشخص التاني (من Phase 2، لسه على الموبايل)
 
