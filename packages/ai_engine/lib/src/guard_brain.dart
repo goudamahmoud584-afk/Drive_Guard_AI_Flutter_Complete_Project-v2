@@ -6,6 +6,7 @@
 // The screens talk to this class only; they do not know if the source
 // behind it is the real camera or FakeFrameSource.
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:camera/camera.dart';
@@ -61,6 +62,12 @@ class GuardBrain {
   int _drowsyEventsSent = 0, _phoneEventsSent = 0;
   int _drowsyLatencies = 0, _phoneLatencies = 0;
   double? _lastLatencyMs;
+
+  /// (start, end) of each time the phone timer ran (phone in hand), in
+  /// frame seconds; the last one may still be running. For
+  /// GuardConfig.phoneOverridesHead.
+  final List<(double, double)> _phoneSpans = [];
+  bool _phoneSpanOpen = false;
 
   /// For CameraPreview. null with FakeFrameSource (show a placeholder).
   CameraController? get controller => source.controller;
@@ -140,6 +147,7 @@ class GuardBrain {
       phone.update(f.phoneScore!, t);
       phone.box = f.phoneBox;
     }
+    _trackPhoneSpan(t);
 
     // ---- Drowsiness: exactly the Step 6 loop ----
     double? ear, mar, pitch, roll;
@@ -192,9 +200,43 @@ class GuardBrain {
     return _state;
   }
 
+  void _trackPhoneSpan(double t) {
+    final start = phone.timer.start;
+    if (start == null) {
+      _phoneSpanOpen = false;
+      return;
+    }
+    if (_phoneSpanOpen) {
+      _phoneSpans.last = (start, t);
+    } else {
+      _phoneSpans.add((start, t));
+      _phoneSpanOpen = true;
+      if (_phoneSpans.length > 20) _phoneSpans.removeAt(0);
+    }
+  }
+
+  /// A HEAD_NOD that happened mostly while the phone was in hand: the
+  /// driver was looking at the phone (GuardConfig.phoneOverridesHead).
+  bool _headNodWhilePhone(GuardEvent e) {
+    if (!config.phoneOverridesHead || e.type != GuardEventType.headNod) return false;
+    final s = e.startSec, end = e.startSec + e.durationSec;
+    var overlap = 0.0;
+    for (final (a, b) in _phoneSpans) {
+      final o = math.min(end, b) - math.max(s, a);
+      if (o > 0) overlap += o;
+    }
+    return overlap >= 0.5 * e.durationSec;
+  }
+
+  /// The head reasons a phone in hand explains.
+  static bool _lookingAtPhone(GuardReason r) =>
+      r == GuardReason.headDown || r == GuardReason.headSide;
+
   void _sendNewEvents() {
     for (; _drowsyEventsSent < detector.events.length; _drowsyEventsSent++) {
-      if (!_events.isClosed) _events.add(detector.events[_drowsyEventsSent]);
+      final e = detector.events[_drowsyEventsSent];
+      if (_headNodWhilePhone(e)) continue;
+      if (!_events.isClosed) _events.add(e);
     }
     for (; _phoneEventsSent < phone.events.length; _phoneEventsSent++) {
       if (!_events.isClosed) _events.add(phone.events[_phoneEventsSent]);
@@ -223,6 +265,18 @@ class GuardBrain {
     final calibrated = detector.calibrated;
     var level = detector.state.guardLevel;
     var reason = calibrated ? detector.reasonCode : GuardReason.none;
+    var drowsyBeep = detector.shouldBeep;
+
+    // Phone in hand + head down / to the side = looking at the phone: the
+    // phone rule below decides (GuardConfig.phoneOverridesHead).
+    if (calibrated &&
+        config.phoneOverridesHead &&
+        phone.timer.start != null &&
+        _lookingAtPhone(reason)) {
+      level = GuardLevel.safe;
+      reason = GuardReason.none;
+      drowsyBeep = false;
+    }
 
     // One screen for both: critical > drowsy > phone > warning > safe.
     if (calibrated) {
@@ -240,7 +294,7 @@ class GuardBrain {
       level: level,
       reason: reason,
       // Python: one alarm for both, drowsy OR phone.
-      shouldBeep: calibrated && (detector.shouldBeep || phone.shouldBeep),
+      shouldBeep: calibrated && (drowsyBeep || phone.shouldBeep),
       faceFound: f.hasFace,
       faceOutOfView: detector.faceOutOfView,
       ear: ear,

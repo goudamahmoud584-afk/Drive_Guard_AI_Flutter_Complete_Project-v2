@@ -68,6 +68,7 @@ class GuardConfig {
     this.phoneSec = 3.0,
     this.phoneGapSec = 0.5,
     this.phoneStayThreshold,
+    this.phoneOverridesHead = false,
   });
 
   /// The settings for the real camera (CameraFrameSource). Only the phone
@@ -83,10 +84,15 @@ class GuardConfig {
   /// the time at the face (was 53%), 61% at the ear (20%), 48% at the chest
   /// (12%), and still never with no phone or an empty hand. The alarm stays
   /// up to 2 s after the phone is put down.
+  ///
+  /// [phoneOverridesHead]: a driver looking at the phone in his hand also
+  /// lowers or turns his head, and on the phone the head alarm (DROWSY /
+  /// CRITICAL "head down") came before the phone alarm.
   static const camera = GuardConfig(
     phoneStayThreshold: 0.15,
     phoneSmoothSec: 1.0,
     phoneGapSec: 2.0,
+    phoneOverridesHead: true,
   );
 
   // ---- Calibration position guide ----
@@ -203,6 +209,12 @@ class GuardConfig {
   /// is at or above this (lower) value. null = [phoneThreshold] (Python).
   final double? phoneStayThreshold;
 
+  /// While the phone timer runs (phone in hand), a head down / to the side
+  /// is taken as looking at the phone: no head alarm, the PHONE screen
+  /// instead, and no HEAD_NOD event for that time (one PHONE_USE event).
+  /// Eyes closed and the other reasons still win. false = Python.
+  final bool phoneOverridesHead;
+
   /// The two numbers the company can change (company_settings).
   GuardConfig withCompanySettings({double? eyeClosedSec, double? phoneSec}) =>
       GuardConfig(
@@ -255,5 +267,6 @@ class GuardConfig {
         phoneSec: phoneSec ?? this.phoneSec,
         phoneGapSec: phoneGapSec,
         phoneStayThreshold: phoneStayThreshold,
+        phoneOverridesHead: phoneOverridesHead,
       );
 }
