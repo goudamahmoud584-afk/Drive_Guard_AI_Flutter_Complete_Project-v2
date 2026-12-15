@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ai_engine/src/camera_frames.dart';
+import 'package:ai_engine/src/eye_refiner.dart';
 import 'package:ai_engine/src/face_landmarker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +29,26 @@ Float32List _runModel(String model, Float32List input, int output) {
 }
 
 /// The Dart pipeline, with Python only for model.invoke().
+/// eye_refiner.dart with Python only for model.invoke().
+List<Offset> refineEyes(CameraFrame frame, List<Offset> points) {
+  final out = List<Offset>.of(points);
+  void one(Offset from, Offset to, bool mirror, List<int> ids) {
+    final m = eyeCrop(from, to, mirror: mirror);
+    final input = Float32List(irisInputSize * irisInputSize * 3);
+    frame.fillTensor(input, irisInputSize, m, lo: -1, hi: 1);
+    var raw = _runModel('iris_landmark.tflite', input, 0);
+    if (raw.length != 213) raw = _runModel('iris_landmark.tflite', input, 1);
+    final pts = eyeOutlineToFrame(raw, m);
+    for (var i = 0; i < 16; i++) {
+      out[ids[i]] = pts[i];
+    }
+  }
+
+  one(points[33], points[133], false, rightEyeOutline);
+  one(points[362], points[263], true, leftEyeOutline);
+  return out;
+}
+
 List<Offset>? pipeline(CameraFrame frame, {int trackingRounds = 2}) {
   final toFrame = Affine.letterbox(frame.width, frame.height, detectorSize);
   final det = Float32List(detectorSize * detectorSize * 3);
@@ -107,6 +128,29 @@ void main() {
     final got = pipeline(frame);
     expect(got, isNotNull);
     report('BGRA', got!);
+  });
+
+  test('sharper eyes (iris model): closer to Python refine_landmarks=True', () {
+    final bytes = File('$_dir/frame.bgra').readAsBytesSync();
+    final frame = CameraFrame.bgra(rawWidth: w, rawHeight: h, bytes: bytes, rowStride: w * 4);
+    final face = pipeline(frame)!;
+    final eyes = refineEyes(frame, face);
+    final ref = _pts(expected['refined']);
+    double outlineErr(List<Offset> p) {
+      var sum = 0.0;
+      for (final i in [...rightEyeOutline, ...leftEyeOutline]) {
+        sum += (p[i] - ref[i]).distance;
+      }
+      return sum / 32;
+    }
+
+    const left = [362, 385, 387, 263, 373, 380], right = [33, 160, 158, 133, 153, 144];
+    double ear(List<Offset> p) => (_ear(p, left) + _ear(p, right)) / 2;
+    print('eye outline vs Python refined: face model ${outlineErr(face).toStringAsFixed(2)} px, '
+        'iris model ${outlineErr(eyes).toStringAsFixed(2)} px | EAR face ${ear(face).toStringAsFixed(4)}, '
+        'iris ${ear(eyes).toStringAsFixed(4)}, Python refined ${ear(ref).toStringAsFixed(4)}');
+    expect(outlineErr(eyes), lessThan(outlineErr(face)));
+    expect(outlineErr(eyes), lessThan(3.0));
   });
 
   test('front camera YUV420: turned 270 deg + mirrored (Android layout)', () {

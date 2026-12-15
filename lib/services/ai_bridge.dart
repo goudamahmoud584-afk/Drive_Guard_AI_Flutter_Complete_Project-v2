@@ -6,8 +6,8 @@
 //   * every GuardEvent -> TripTimerController.recordEvent (the same list the
 //     trip summary and the history read).
 //   * after every event -> the running trip is saved as a draft
-//     (status ACTIVE) with LocalTripStore.saveTrip, so the events are not lost
-//     if the app is closed in the middle of the trip.
+//     (status ACTIVE, TripTimerController.saveDraft), so the events are not
+//     lost if the app is closed in the middle of the trip.
 //
 // Plan: docs/ON_DEVICE_ENGINE.md part 8. Owner of the AI side: person 2;
 // this file is in lib/, so the Flutter team reviews it.
@@ -19,7 +19,6 @@ import 'package:flutter/services.dart';
 import '../screens/trip_and_monitoring_flow.dart' show TripTimerController;
 import 'alarm_sound.dart';
 import 'api_service.dart';
-import 'local_prefs.dart';
 
 class AiBridge {
   /// The defaults are the real app services; tests pass fakes.
@@ -117,24 +116,9 @@ class AiBridge {
         time: e.startTime,
       );
 
-  /// Saves the running trip and its events so far (status ACTIVE). The final
-  /// save at the end of the trip uses the same id and replaces it.
-  static Future<void> saveTripDraft() async {
-    final id = TripTimerController.tripId;
-    if (id == null) return; // no trip running
-    final events = List<TripEvent>.from(TripTimerController.events);
-    await LocalTripStore.saveTrip(
-      Trip(
-        id: id,
-        status: 'ACTIVE',
-        startTime: TripTimerController.startedAt,
-        distanceKm: TripTimerController.distanceKm.value,
-        drowsyCount: TripTimerController.drowsyAlertsCount,
-        phoneCount: TripTimerController.phoneAlertsCount,
-      ),
-      events: events,
-    );
-  }
+  /// Saves the running trip and its events so far (status ACTIVE):
+  /// [TripTimerController.saveDraft], which also runs every 30 s.
+  static Future<void> saveTripDraft() => TripTimerController.saveDraft();
 }
 
 /// Strong buzz for drowsiness, softer for the phone (same as _FullScreenAlert).

@@ -1,23 +1,25 @@
-// Debug screen (person 1, Phase 1): front camera + the 468 face points + FPS
-// + how long each model takes. It is also the SPEED TEST: open it on the
-// phone and read the numbers.
-//
-// Phase 1: this screen owns its own CameraController and runs the models on
-// the main isolate. Phase 2 moves that into CameraFrameSource + guard_worker
-// (isolate) and this screen reads CameraFrameSource.frames instead.
+// Debug screen (person 1): front camera + the 468 face points + the phone
+// box + FPS + how long each model takes. Everything on it comes from
+// CameraFrameSource itself: the points and the phone from
+// CameraFrameSource.frames (the same FrameResults GuardBrain gets), the
+// timings from CameraFrameSource.stats. The models run in the worker isolate.
 //
 // Run on a phone (from the app folder):
 //   flutter run -t packages/ai_engine/tool/face_debug_main.dart
+import 'dart:async';
 import 'dart:collection';
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/widgets.dart';
 
-import 'camera_frames.dart';
-import 'face_landmarker.dart';
-import 'phone_detector.dart';
+import 'camera_frame_source.dart';
+import 'face_landmarker.dart' show ModelRunner;
+import 'frame_result.dart';
+import 'guard_brain.dart';
+import 'guard_config.dart';
+import 'guard_state.dart';
+import 'phone_detector.dart' show PhoneView;
 
 class FaceDebugScreen extends StatefulWidget {
   const FaceDebugScreen({super.key});
@@ -35,174 +37,196 @@ class _Avg {
     if (_v.length > n) _v.removeFirst();
   }
 
+  void clear() => _v.clear();
   double get value => _v.isEmpty ? 0 : _v.reduce((a, b) => a + b) / _v.length;
   String get ms => value.toStringAsFixed(1);
 }
 
+// To try other thread counts: --dart-define=FACE_THREADS=2 --dart-define=PHONE_THREADS=1
+const int _faceThreads = int.fromEnvironment('FACE_THREADS', defaultValue: 2);
+const int _phoneThreads = int.fromEnvironment('PHONE_THREADS', defaultValue: 1);
+// --dart-define=AI_RES=medium (480x720), --dart-define=SHARP_EYES=false
+const String _res = String.fromEnvironment('AI_RES', defaultValue: 'high');
+const bool _sharpEyes = bool.fromEnvironment('SHARP_EYES', defaultValue: true);
+// How the frame goes into the phone model: the app's default (letterbox +
+// square), one of stretch / letterbox / square, or cycle (all three in turn,
+// to compare them).
+const String _phoneViewName = String.fromEnvironment('PHONE_VIEW');
+final List<PhoneView> _phoneViews = switch (_phoneViewName) {
+  'cycle' => PhoneView.values,
+  'stretch' => const [PhoneView.stretch],
+  'letterbox' => const [PhoneView.letterbox],
+  'square' => const [PhoneView.square],
+  _ => CameraFrameSource.defaultPhoneViews,
+};
+
 class _FaceDebugScreenState extends State<FaceDebugScreen> {
-  CameraController? _controller;
-  CameraDescription? _camera;
-  FaceLandmarker? _face;
-  PhoneDetector? _phone;
+  CameraFrameSource? _source;
+  StreamSubscription<FrameResult>? _sub;
+
+  /// The real engine on the same frames (same config and saved profile as
+  /// the app with the real camera): the EAR, the state and the alarm
+  /// latency come from here.
+  GuardBrain? _brain;
+  StreamSubscription<GuardState>? _stateSub;
+  GuardState? _state;
+  ModelRunner _runner = ModelRunner.cpu;
+  bool _phoneOn = true;
+  bool _flipOverlay = false;
+  bool _loading = true;
   String? _error;
 
-  ModelRunner _runner = ModelRunner.cpu;
-  int _rotation = 0;
-  bool _mirror = true;
-  bool _flipOverlay = false;
-  bool _phoneOn = true;
-  bool _busy = false;
-  bool _loading = true;
+  FrameResult? _last;
+  // The phone model runs every 2nd frame: keep its last answer in between.
+  double? _lastPhoneScore;
+  Rect? _lastPhoneBox;
+  double _maxPhone = 0;
 
-  // Results of the last frame.
-  List<Offset>? _points;
-  int _frameW = 0, _frameH = 0;
-  double? _ear;
-
-  // Speed.
-  final _prepare = _Avg(), _detector = _Avg(), _landmark = _Avg(), _phoneMs = _Avg(), _total = _Avg();
-  final ListQueue<int> _processedAt = ListQueue(), _arrivedAt = ListQueue();
-  int _frameNo = 0, _detectorRuns = 0, _processed = 0;
+  /// Phone scores of the last 10 s, per view (to compare them).
+  final Map<PhoneView, List<(double, double)>> _byView = {};
+  final _prepare = _Avg(), _detector = _Avg(), _landmark = _Avg(), _eyes = _Avg(), _phoneMs = _Avg(), _total = _Avg();
+  int _detectorRuns = 0;
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _open();
   }
 
-  Future<void> _start() async {
-    try {
-      final cams = await availableCameras();
-      _camera = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.front,
-          orElse: () => cams.first);
-      // Android front camera in portrait: turn by the sensor orientation (usually 270).
-      _rotation = _camera!.sensorOrientation;
-      _mirror = _camera!.lensDirection == CameraLensDirection.front;
-      await _loadModels();
-      final c = CameraController(
-        _camera!,
-        ResolutionPreset.medium,
-        enableAudio: false,
-        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420,
-      );
-      await c.initialize();
-      await c.startImageStream(_onImage);
-      if (!mounted) return;
-      setState(() {
-        _controller = c;
-        _loading = false;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    }
-  }
-
-  Future<void> _loadModels() async {
-    _face?.close();
-    _phone?.close();
-    _face = null;
-    _phone = null;
-    _face = await FaceLandmarker.create(runner: _runner);
-    _phone = await PhoneDetector.create(runner: _runner);
-  }
-
-  void _onImage(CameraImage image) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    _arrivedAt.add(now);
-    while (_arrivedAt.first < now - 1000) {
-      _arrivedAt.removeFirst();
-    }
-    final face = _face;
-    if (_busy || face == null) return; // drop the frame: still busy
-    _busy = true;
-    try {
-      final sw = Stopwatch()..start();
-      final frame = CameraFrame.fromCameraImage(image, rotation: _rotation, mirror: _mirror);
-      final result = face.process(frame);
-      _prepare.add(face.lastPrepareMs);
-      _landmark.add(face.lastLandmarkMs);
-      if (face.lastRanDetector) {
-        _detector.add(face.lastDetectorMs);
-        _detectorRuns++;
-      }
-      // The phone model runs every 2nd frame (Step 7: PHONE_EVERY_N_FRAMES = 2).
-      _frameNo++;
-      if (_phoneOn && _phone != null && _frameNo.isEven) {
-        _phone!.run(frame);
-        _phoneMs.add(_phone!.lastModelMs + _phone!.lastPrepareMs);
-      }
-      _total.add(sw.elapsedMicroseconds / 1000);
-      _processed++;
-      _processedAt.add(now);
-      while (_processedAt.first < now - 1000) {
-        _processedAt.removeFirst();
-      }
-      final pts = result?.landmarks;
-      setState(() {
-        _points = pts;
-        _frameW = frame.width;
-        _frameH = frame.height;
-        _ear = pts == null ? null : _tempEar(pts);
-      });
-    } catch (e) {
-      setState(() => _error = '$e');
-    } finally {
-      _busy = false;
-    }
-  }
-
-  // TEMPORARY EAR, only to check the eye points on this screen.
-  // The real one is eyeAspectRatio() in measurements.dart (person 2).
-  // DELETE in Phase 3 (TEAM_SPLIT.md).
-  double _tempEar(List<Offset> p) {
-    double one(List<int> i) =>
-        ((p[i[1]] - p[i[5]]).distance + (p[i[2]] - p[i[4]]).distance) /
-        (2 * (p[i[0]] - p[i[3]]).distance);
-    return (one(const [362, 385, 387, 263, 373, 380]) + one(const [33, 160, 158, 133, 153, 144])) / 2;
-  }
-
-  Future<void> _setRunner(ModelRunner r) async {
+  Future<void> _open() async {
     setState(() {
-      _runner = r;
       _loading = true;
+      _error = null;
     });
-    for (final a in [_prepare, _detector, _landmark, _phoneMs, _total]) {
-      a._v.clear();
+    for (final a in [_prepare, _detector, _landmark, _eyes, _phoneMs, _total]) {
+      a.clear();
     }
+    final s = CameraFrameSource(
+        runner: _runner,
+        withPhone: _phoneOn,
+        faceThreads: _faceThreads,
+        phoneThreads: _phoneThreads,
+        resolution: _res == 'high' ? ResolutionPreset.high : ResolutionPreset.medium,
+        sharpEyes: _sharpEyes,
+        phoneViews: _phoneViews);
+    _source = s;
+    s.stats.addListener(_onStats);
+    _sub = s.frames.listen((f) {
+      _last = f;
+      if (f.phoneScore != null) {
+        _lastPhoneScore = f.phoneScore;
+        _lastPhoneBox = f.phoneBox;
+        if (f.phoneScore! > _maxPhone) _maxPhone = f.phoneScore!;
+        final st = s.stats.value;
+        final view = st?.lastPhoneView ?? PhoneView.stretch;
+        final raw = st?.lastPhoneRaw ?? f.phoneScore!;
+        final list = _byView.putIfAbsent(view, () => []);
+        list.add((f.t, raw));
+        list.removeWhere((e) => f.t - e.$1 > 10);
+        // In `adb logcat` too, to read every score after the test.
+        debugPrint('PHONE t=${f.t.toStringAsFixed(2)} view=${view.name} '
+            'score=${raw.toStringAsFixed(3)} best=${f.phoneScore!.toStringAsFixed(3)} '
+            'box=${f.phoneBox?.toString() ?? '-'}');
+      }
+    });
+    final brain = GuardBrain(s, config: GuardConfig.camera, driverId: 'guest');
+    _brain = brain;
+    _stateSub = brain.states.listen((st) => _state = st);
     try {
-      await _loadModels();
+      await brain.start(); // loads the saved profile (else calibrates), starts s
     } catch (e) {
-      _error = 'GPU failed: $e';
-      _runner = ModelRunner.cpu;
-      await _loadModels();
+      if (_runner == ModelRunner.gpu) {
+        // GPU delegate not available on this phone: back to CPU.
+        await _close();
+        _runner = ModelRunner.cpu;
+        _error = 'GPU failed, using CPU: $e';
+        return _open();
+      }
+      _error = '$e';
     }
     if (mounted) setState(() => _loading = false);
   }
 
+  Future<void> _close() async {
+    final s = _source;
+    _source = null;
+    await _sub?.cancel();
+    _sub = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
+    final brain = _brain;
+    _brain = null;
+    await brain?.dispose();
+    if (s != null) {
+      s.stats.removeListener(_onStats);
+      await s.dispose();
+    }
+  }
+
+  void _onStats() {
+    final st = _source?.stats.value;
+    if (st == null || !mounted) return;
+    final r = st.last;
+    _prepare.add(r.prepareMs);
+    _landmark.add(r.landmarkMs);
+    _eyes.add(r.eyesMs);
+    if (r.ranDetector) {
+      _detector.add(r.detectorMs);
+      _detectorRuns++;
+    }
+    if (st.lastPhoneMs > 0) _phoneMs.add(st.lastPhoneMs);
+    _total.add(r.totalMs);
+    setState(() {});
+  }
+
+  Future<void> _restart({ModelRunner? runner, bool? phone}) async {
+    await _close();
+    _runner = runner ?? _runner;
+    _phoneOn = phone ?? _phoneOn;
+    _last = null;
+    _state = null;
+    _lastPhoneScore = null;
+    _lastPhoneBox = null;
+    await _open();
+  }
+
   @override
   void dispose() {
-    final c = _controller;
-    _controller = null;
-    c?.stopImageStream().catchError((_) {}).whenComplete(c.dispose);
-    _face?.close();
-    _phone?.close();
+    _close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = _controller;
-    final fps = _processedAt.length;
-    final camFps = _arrivedAt.length;
+    final s = _source;
+    final c = s?.controller;
+    final st = s?.stats.value;
+    final f = _last;
+    final pts = f?.landmarks;
+    final err = _error ?? s?.error.value;
     final lines = <String>[
-      if (_error != null) 'ERROR: $_error',
-      'FPS $fps (camera $camFps)   ${_runner.name.toUpperCase()}   '
-          '${_frameW}x$_frameH  rot $_rotation${_mirror ? ' mirror' : ''}',
-      'face ${_points == null ? 'NOT found' : 'found'}   '
-          'EAR (temp) ${_ear?.toStringAsFixed(3) ?? '-'}',
-      'ms: total ${_total.ms} | prepare ${_prepare.ms} | landmark ${_landmark.ms} | '
+      if (err != null) 'ERROR: $err',
+      if (st != null)
+        'FPS ${st.fps} (camera ${st.cameraFps}, phone ${st.phoneFps}/s)   ${_runner.name.toUpperCase()}   '
+            '${f?.width}x${f?.height}  rot ${st.rotation}${st.mirror ? ' mirror' : ''}  '
+            'threads $_faceThreads+$_phoneThreads $_res${_sharpEyes ? ' eyes' : ''}',
+      'face ${pts == null ? 'NOT found' : 'found'}   '
+          'EAR ${_state?.ear?.toStringAsFixed(3) ?? '-'} '
+          '(closed below ${_brain?.profile?.earThreshold.toStringAsFixed(3) ?? '-'})',
+      if (_state != null)
+        '${_state!.level.name}/${_state!.reason.name}'
+            '${_state!.calibrationStatus == CalibrationStatus.inProgress ? '  calibrating ${(_state!.calibrationProgress * 100).round()}%' : ''}'
+            '   alarm latency ${_state!.lastAlarmLatencyMs?.toStringAsFixed(0) ?? '-'} ms',
+      'phone ${_phoneOn ? (_lastPhoneScore?.toStringAsFixed(2) ?? '-') : 'off'}'
+          '${_lastPhoneBox != null ? '  (box)' : ''}   max ${_maxPhone.toStringAsFixed(2)}',
+      for (final e in _byView.entries)
+        if (e.value.isNotEmpty)
+          '  ${e.key.name}: 10 s avg ${(e.value.map((x) => x.$2).reduce((a, b) => a + b) / e.value.length).toStringAsFixed(2)}'
+              '  max ${e.value.map((x) => x.$2).reduce((a, b) => a > b ? a : b).toStringAsFixed(2)}'
+              '  (${e.value.length})',
+      'ms: total ${_total.ms} | prepare ${_prepare.ms} | landmark ${_landmark.ms} | eyes ${_eyes.ms} | '
           'detector ${_detector.ms} (${_detectorRuns}x) | phone ${_phoneOn ? _phoneMs.ms : 'off'}',
-      'frames processed $_processed',
+      if (st != null) 'face frames ${st.processed}, skipped ${st.dropped} (face worker busy)',
     ];
 
     return ColoredBox(
@@ -213,16 +237,14 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
             Expanded(
               child: Center(
                 child: c == null || !c.value.isInitialized
-                    ? Text(_error ?? 'Starting camera...', style: _style)
+                    ? Text(err ?? (_loading ? 'Starting camera...' : 'No camera'), style: _style)
                     : AspectRatio(
-                        aspectRatio: _frameW > 0 ? _frameW / _frameH : 1 / c.value.aspectRatio,
+                        aspectRatio: f != null && f.width > 0 ? f.width / f.height : 1 / c.value.aspectRatio,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
                             CameraPreview(c),
-                            CustomPaint(
-                              painter: _PointsPainter(_points, _frameW, _frameH, _flipOverlay),
-                            ),
+                            CustomPaint(painter: _Painter(f, _lastPhoneBox, _lastPhoneScore, _flipOverlay)),
                           ],
                         ),
                       ),
@@ -241,18 +263,10 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
                 runSpacing: 6,
                 alignment: WrapAlignment.center,
                 children: [
-                  _button(_runner == ModelRunner.cpu ? 'Use GPU' : 'Use CPU', _loading
-                      ? null
-                      : () => _setRunner(_runner == ModelRunner.cpu ? ModelRunner.gpu : ModelRunner.cpu)),
-                  _button('Phone model ${_phoneOn ? 'ON' : 'OFF'}', () => setState(() => _phoneOn = !_phoneOn)),
-                  _button('Rotate +90', () {
-                    _face?.reset();
-                    setState(() => _rotation = (_rotation + 90) % 360);
-                  }),
-                  _button('Mirror', () {
-                    _face?.reset();
-                    setState(() => _mirror = !_mirror);
-                  }),
+                  _button('Phone model ${_phoneOn ? 'ON' : 'OFF'}',
+                      _loading ? null : () => _restart(phone: !_phoneOn)),
+                  _button('Rotate +90', s == null ? null : () => setState(() => s.rotation = (s.rotation + 90) % 360)),
+                  _button('Mirror', s == null ? null : () => setState(() => s.mirror = !s.mirror)),
                   _button('Flip dots', () => setState(() => _flipOverlay = !_flipOverlay)),
                 ],
               ),
@@ -278,29 +292,52 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
       );
 }
 
-class _PointsPainter extends CustomPainter {
-  _PointsPainter(this.points, this.frameW, this.frameH, this.flip);
-  final List<Offset>? points;
-  final int frameW, frameH;
+class _Painter extends CustomPainter {
+  _Painter(this.frame, this.phoneBox, this.phoneScore, this.flip);
+  final FrameResult? frame;
+  final Rect? phoneBox;
+  final double? phoneScore;
   final bool flip;
 
   static const _eyes = {362, 385, 387, 263, 373, 380, 33, 160, 158, 133, 153, 144};
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = points;
-    if (p == null || frameW == 0) return;
-    final sx = size.width / frameW, sy = size.height / frameH;
-    final dot = Paint()..color = const Color(0xFF00E676);
-    final eye = Paint()..color = const Color(0xFFFF1744);
-    final r = math.max(1.2, size.width / 300);
-    for (var i = 0; i < p.length; i++) {
-      final x = flip ? size.width - p[i].dx * sx : p[i].dx * sx;
-      canvas.drawCircle(Offset(x, p[i].dy * sy), _eyes.contains(i) ? r * 1.8 : r,
-          _eyes.contains(i) ? eye : dot);
+    final f = frame;
+    if (f == null || f.width == 0) return;
+    final sx = size.width / f.width, sy = size.height / f.height;
+    double x(double v) => flip ? size.width - v * sx : v * sx;
+
+    final p = f.landmarks;
+    if (p != null) {
+      final dot = Paint()..color = const Color(0xFF00E676);
+      final eye = Paint()..color = const Color(0xFFFF1744);
+      final r = math.max(1.2, size.width / 300);
+      for (var i = 0; i < p.length; i++) {
+        final isEye = _eyes.contains(i);
+        canvas.drawCircle(Offset(x(p[i].dx), p[i].dy * sy), isEye ? r * 1.8 : r, isEye ? eye : dot);
+      }
+    }
+
+    final b = phoneBox;
+    if (b != null) {
+      final rect = Rect.fromLTRB(x(b.left), b.top * sy, x(b.right), b.bottom * sy);
+      canvas.drawRect(
+          rect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = const Color(0xFFFFC400));
+      final tp = TextPainter(
+        text: TextSpan(
+            text: 'phone ${phoneScore?.toStringAsFixed(2) ?? ''}',
+            style: const TextStyle(color: Color(0xFFFFC400), fontSize: 14)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(math.min(rect.left, rect.right), math.min(rect.top, rect.bottom) - 18));
     }
   }
 
   @override
-  bool shouldRepaint(_PointsPainter old) => true;
+  bool shouldRepaint(_Painter old) => true;
 }

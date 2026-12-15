@@ -19,6 +19,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'camera_frames.dart';
+import 'eye_refiner.dart';
 
 const String faceDetectorAsset = 'packages/ai_engine/assets/models/face_detection_short_range.tflite';
 const String faceLandmarkAsset = 'packages/ai_engine/assets/models/face_landmark.tflite';
@@ -233,7 +234,7 @@ InterpreterOptions modelOptions(ModelRunner runner, {int threads = 4}) {
 }
 
 class FaceLandmarker {
-  FaceLandmarker._(this._detector, this._landmark);
+  FaceLandmarker._(this._detector, this._landmark, [this.eyes]);
 
   static Future<FaceLandmarker> create({ModelRunner runner = ModelRunner.cpu}) async {
     final det = await Interpreter.fromAsset(faceDetectorAsset, options: modelOptions(runner));
@@ -242,6 +243,22 @@ class FaceLandmarker {
     lm.allocateTensors();
     return FaceLandmarker._(det, lm);
   }
+
+  /// From the model files' bytes (in a background isolate there is no
+  /// asset bundle). With [iris], the eye points come from the iris model
+  /// (eye_refiner.dart).
+  static FaceLandmarker fromBuffers(Uint8List detector, Uint8List landmark,
+      {Uint8List? iris, ModelRunner runner = ModelRunner.cpu, int threads = 4}) {
+    final det = Interpreter.fromBuffer(detector, options: modelOptions(runner, threads: threads));
+    final lm = Interpreter.fromBuffer(landmark, options: modelOptions(runner, threads: threads));
+    det.allocateTensors();
+    lm.allocateTensors();
+    return FaceLandmarker._(
+        det, lm, iris == null ? null : EyeRefiner.fromBuffer(iris, runner: runner, threads: threads));
+  }
+
+  /// Sharper eye outlines (null = the face model's own eye points).
+  final EyeRefiner? eyes;
 
   final Interpreter _detector;
   final Interpreter _landmark;
@@ -256,7 +273,7 @@ class FaceLandmarker {
   double minFaceScore = 0.5;
 
   // ---- timings of the last frame (ms), for the debug screen ----
-  double lastDetectorMs = 0, lastLandmarkMs = 0, lastPrepareMs = 0;
+  double lastDetectorMs = 0, lastLandmarkMs = 0, lastPrepareMs = 0, lastEyesMs = 0;
   bool lastRanDetector = false;
 
   /// The face in [frame], or null. Runs BlazeFace only when there is no
@@ -269,7 +286,10 @@ class FaceLandmarker {
     if (roi == null) {
       roi = _detect(frame);
       lastRanDetector = true;
-      if (roi == null) return null;
+      if (roi == null) {
+        eyes?.reset();
+        return null;
+      }
     }
 
     final sw = Stopwatch()..start();
@@ -284,10 +304,17 @@ class FaceLandmarker {
     final score = _sigmoid(_floats(_landmark.getOutputTensor(1))[0]);
     if (score < minFaceScore) {
       _roi = null; // lost: BlazeFace again next frame
+      eyes?.reset();
       return null;
     }
-    final points = landmarksToFrame(raw, roi);
+    var points = landmarksToFrame(raw, roi);
+    // Tracking uses the face model's own points (like MediaPipe).
     _roi = roiFromLandmarks(points);
+    final e = eyes;
+    if (e != null) {
+      points = e.refine(frame, points);
+      lastEyesMs = e.lastMs;
+    }
     return FaceLandmarkResult(points, score, roi);
   }
 
@@ -314,6 +341,7 @@ class FaceLandmarker {
   void close() {
     _detector.close();
     _landmark.close();
+    eyes?.close();
   }
 }
 

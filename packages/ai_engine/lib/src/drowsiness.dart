@@ -69,6 +69,26 @@ class DrowsinessDetector {
   late double baselinePitch;
   late double baselineRoll;
 
+  /// This trip's normal head pose (config.tripHeadBaselineSec, then kept up
+  /// to date: config.headPoseWindowSec), or null while it is being measured /
+  /// off. The head rules use it in place of [baselinePitch] /
+  /// [baselineRoll]; [profile] still saves the calibration's.
+  double? tripPitch, tripRoll, tripYaw;
+
+  /// The yaw of the last frame (degrees, null = unknown).
+  double? lastYaw;
+  double? _tripStart;
+  bool _tripDone = false;
+  double _poseUpdatedAt = 0.0;
+
+  /// (t, pitch, roll, yaw) of the frames with the eyes open and the head
+  /// not tilted, for the trip's normal pose.
+  final ListQueue<(double, double?, double?, double?)> _poses = ListQueue();
+
+  /// The pose the head rules compare with right now.
+  double get headPitch0 => tripPitch ?? baselinePitch;
+  double get headRoll0 => tripRoll ?? baselineRoll;
+
   /// Last direction the head was tilted: 'down', 'back', 'to the side' or ''.
   late String headDirection;
 
@@ -124,6 +144,14 @@ class DrowsinessDetector {
     baselineEar = null;
     baselinePitch = 0.0;
     baselineRoll = 0.0;
+    tripPitch = null;
+    tripRoll = null;
+    tripYaw = null;
+    lastYaw = null;
+    _tripStart = null;
+    _tripDone = false;
+    _poseUpdatedAt = 0.0;
+    _poses.clear();
     headDirection = '';
 
     eyeTimer = SustainedTimer(config.blinkGapSec);
@@ -216,15 +244,73 @@ class DrowsinessDetector {
       _now().subtract(Duration(microseconds: ((t - at) * 1e6).round()));
 
   /// Returns 'down', 'back', 'to the side' or '' (head is normal).
-  String _headDirection(double? pitch, double? roll) {
+  String _headDirection(double? pitch, double? roll, double? yaw) {
     if (pitch == null) return '';
-    final down = (pitch - baselinePitch) * config.headDownSign;
+    // The trip's normal pose is still being measured: the calibration's can
+    // be 20+ deg off (a head-down CRITICAL in the first 5 s of a trip, sitting
+    // normally), so no head rule until it is known.
+    if (config.tripHeadBaselineSec > 0 && !_tripDone) return '';
+    final gate = config.headYawGate;
+    if (gate > 0 && yaw != null && tripYaw != null && (yaw - tripYaw!).abs() > gate) {
+      // Turned to the side: the pitch is wrong, only the side rule counts.
+      if (roll != null && (roll - headRoll0).abs() > config.rollThreshold) {
+        return 'to the side';
+      }
+      return '';
+    }
+    final down = (pitch - headPitch0) * config.headDownSign;
     if (down > config.pitchThreshold) return 'down';
     if (-down > config.headBackThreshold) return 'back';
-    if (roll != null && (roll - baselineRoll).abs() > config.rollThreshold) {
+    if (roll != null && (roll - headRoll0).abs() > config.rollThreshold) {
       return 'to the side';
     }
     return '';
+  }
+
+  /// Collects the head pose of the frames with the eyes open and the head
+  /// not tilted. After the first config.tripHeadBaselineSec it sets
+  /// [tripPitch] / [tripRoll] / [tripYaw] from them, then again every
+  /// config.headPoseUpdateSec from the last config.headPoseWindowSec.
+  void _measureTripHead(bool eyeClosed, bool tilted, double? pitch, double? roll,
+      double? yaw, double t) {
+    final sec = config.tripHeadBaselineSec;
+    if (sec <= 0) return;
+    final window = config.headPoseWindowSec;
+    if (_tripDone && window <= 0) return; // measured once only
+    _tripStart ??= t;
+    if (!eyeClosed && !tilted) _poses.add((t, pitch, roll, yaw));
+    if (!_tripDone) {
+      if (t - _tripStart! < sec) return;
+      _tripDone = true;
+    } else {
+      while (_poses.isNotEmpty && t - _poses.first.$1 > window) {
+        _poses.removeFirst();
+      }
+      if (t - _poseUpdatedAt < config.headPoseUpdateSec) return;
+    }
+    _poseUpdatedAt = t;
+    _setTripPose();
+    if (window <= 0) _poses.clear();
+  }
+
+  /// Medians of [_poses]; pitch and roll only within config.tripHeadMaxShift
+  /// of the calibration's.
+  void _setTripPose() {
+    final minSamples = config.minCalibrationSamples;
+    final pitches = [for (final p in _poses) if (p.$2 != null) p.$2!];
+    final rolls = [for (final p in _poses) if (p.$3 != null) p.$3!];
+    final yaws = [for (final p in _poses) if (p.$4 != null) p.$4!];
+    if (pitches.length >= minSamples) {
+      final p = median(pitches);
+      if ((p - baselinePitch).abs() <= config.tripHeadMaxShift) tripPitch = p;
+    }
+    if (rolls.length >= minSamples) {
+      final r = median(rolls);
+      if ((r - baselineRoll).abs() <= config.tripHeadMaxShift) tripRoll = r;
+    }
+    // No calibration yaw to compare with: a stand off to the side reads
+    // ~45 deg facing ahead, so the trip's yaw is taken as it is.
+    if (yaws.length >= minSamples) tripYaw = median(yaws);
   }
 
   // ---- driver profile ----
@@ -254,8 +340,9 @@ class DrowsinessDetector {
   /// [pitch], [roll]: degrees, or null when the head pose failed.
   /// [inPosition]: only used during calibration (see checkPosition()).
   DrowsinessState update(double ear, double mar, double? pitch, double t,
-      {double? roll = 0.0, bool inPosition = true}) {
+      {double? roll = 0.0, double? yaw, bool inPosition = true}) {
     faceLostSince = null;
+    lastYaw = yaw;
     if (!calibrated) {
       if (!inPosition) {
         calibrator.pause();
@@ -276,8 +363,9 @@ class DrowsinessDetector {
     }
 
     final eyeClosed = ear < earThreshold;
-    final direction = _headDirection(pitch, roll);
+    final direction = _headDirection(pitch, roll, yaw);
     final headDown = direction != ''; // down, back or to the side
+    _measureTripHead(eyeClosed, headDown, pitch, roll, yaw, t);
     final frameDt = lastFrameT == null ? 0.0 : math.min(t - lastFrameT!, 0.2);
     lastFrameT = t;
     if (headDown) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import '../l10n/tr.dart';
+import '../services/ai_session.dart';
 
 class TopTripCameraPreview extends StatefulWidget {
   const TopTripCameraPreview({
@@ -33,11 +34,34 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
     widget.onStatusChanged?.call(status);
   }
 
+  /// With the real-camera engine (the default) this tile shows the
+  /// engine's camera and never opens or closes one itself: Android cannot
+  /// open the camera twice.
+  bool get _shared => AiSession.usesCamera;
+
   @override
   void initState() {
     super.initState();
+    if (_shared) {
+      AiSession.camera.addListener(_onSharedCamera);
+      AiSession.error.addListener(_onSharedCamera);
+      _onSharedCamera();
+      return;
+    }
     WidgetsBinding.instance.addObserver(this);
     unawaited(_delayedStart());
+  }
+
+  void _onSharedCamera() {
+    if (!mounted) return;
+    final c = AiSession.camera.value;
+    final failed = AiSession.error.value != null;
+    setState(() {
+      _controller = c;
+      _isInitializing = c == null && !failed;
+      _statusLabel = failed ? 'Camera off' : null;
+    });
+    _reportStatus(c != null ? 'Camera on · not recording' : 'Camera off');
   }
 
   Future<void> _delayedStart() async {
@@ -149,6 +173,13 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
 
   @override
   void dispose() {
+    if (_shared) {
+      AiSession.camera.removeListener(_onSharedCamera);
+      AiSession.error.removeListener(_onSharedCamera);
+      _controller = null; // the engine owns it
+      super.dispose();
+      return;
+    }
     WidgetsBinding.instance.removeObserver(this);
     final controller = _controller;
     _controller = null;
@@ -162,7 +193,8 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        if (!_isInitializing &&
+        if (!_shared &&
+            !_isInitializing &&
             (_controller == null || !_controller!.value.isInitialized)) {
           unawaited(_initCamera());
         }

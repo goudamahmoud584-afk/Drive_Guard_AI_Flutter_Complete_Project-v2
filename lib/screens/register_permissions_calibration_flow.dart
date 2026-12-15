@@ -953,7 +953,13 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && !_engine) _onCalibrated();
       });
-    _initializeCameraFuture = _initFrontCamera();
+    if (AiSession.usesCamera) {
+      // The engine owns the camera: show its controller, never open a second one.
+      _initializeCameraFuture = Future.value();
+      AiSession.camera.addListener(_onAiCamera);
+    } else {
+      _initializeCameraFuture = _initFrontCamera();
+    }
     if (_engine) {
       AiSession.state.addListener(_onAiState);
       unawaited(AiSession.start(calibration: true));
@@ -1010,6 +1016,11 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       });
     }
   }
+  void _onAiCamera() {
+    if (!mounted) return;
+    setState(() => _cameraController = AiSession.camera.value);
+  }
+
   void _onAiState() {
     final s = AiSession.state.value;
     if (!mounted || s == null || _phase == _CalibPhase.done) return;
@@ -1079,7 +1090,11 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     }
     _searchTimer?.cancel();
     _progress.dispose();
-    _cameraController?.dispose();
+    if (AiSession.usesCamera) {
+      AiSession.camera.removeListener(_onAiCamera); // the engine disposes it
+    } else {
+      _cameraController?.dispose();
+    }
     super.dispose();
   }
 

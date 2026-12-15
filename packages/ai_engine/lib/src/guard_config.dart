@@ -56,6 +56,11 @@ class GuardConfig {
     this.headCriticalSec = 4.0,
     this.headGapSec = 0.3,
     this.headDownSign = 1,
+    this.tripHeadBaselineSec = 0.0,
+    this.tripHeadMaxShift = 25.0,
+    this.headYawGate = 0.0,
+    this.headPoseWindowSec = 0.0,
+    this.headPoseUpdateSec = 5.0,
     this.beepCooldownSec = 1.5,
     // ---- Face lost ----
     this.faceLostGraceSec = 0.5,
@@ -67,7 +72,52 @@ class GuardConfig {
     this.phoneWarningSec = 1.0,
     this.phoneSec = 3.0,
     this.phoneGapSec = 0.5,
+    this.phoneStayThreshold,
+    this.phoneOverridesHead = false,
   });
+
+  /// The settings for the real camera (CameraFrameSource). Only the phone
+  /// rule differs from Python; FakeFrameSource and the Python comparison
+  /// tests keep the defaults.
+  ///
+  /// Measured on a realme RMX3741: the phone score in hand swings around
+  /// 0.30 (0.15 .. 0.55), so with Python's rule (one threshold, 0.5 s gap)
+  /// the count kept starting and restarting: a silent WARNING for a second,
+  /// then SAFE again with the phone still in hand, and the ear and the chest
+  /// rarely reached 3 s. Starting at 0.30 but staying while above 0.15, with
+  /// a 1 s average and a 2 s gap: the phone was in the PHONE state 82% of
+  /// the time at the face (was 53%), 61% at the ear (20%), 48% at the chest
+  /// (12%), and still never with no phone or an empty hand. The alarm stays
+  /// up to 2 s after the phone is put down.
+  ///
+  /// [phoneOverridesHead]: a driver looking at the phone in his hand also
+  /// lowers or turns his head, and on the phone the head alarm (DROWSY /
+  /// CRITICAL "head down") came before the phone alarm.
+  ///
+  /// [tripHeadBaselineSec]: the driver's normal head pose is taken again from
+  /// the first 15 s of the trip. On the phone (on a stand), sitting normally
+  /// read 11..20 deg "down" from the calibration's pose (calibration looks at
+  /// the screen, the trip looks ahead), so a short glance down already
+  /// passed the 20 deg head-down rule; a real head drop read 42..54 deg.
+  ///
+  /// [headYawGate]: with the normal pose right, a look to the right (mirror)
+  /// read 25..39 deg "head back" and gave the head-back alarm. Measured from
+  /// the trip's yaw: right mirror -70..-84, left mirror +22..+32 (the pitch
+  /// stayed right there), a head drop forward up to +18, so 30.
+  /// Until the trip's yaw is known (first 15 s) the gate is off.
+  ///
+  /// [headPoseWindowSec]: the first 15 s are often spent looking at the
+  /// phone (starting the trip): on the phone that pose read 20 deg of yaw off
+  /// the driving one, so the pose is kept up to date from the last minute.
+  static const camera = GuardConfig(
+    phoneStayThreshold: 0.15,
+    phoneSmoothSec: 1.0,
+    phoneGapSec: 2.0,
+    phoneOverridesHead: true,
+    tripHeadBaselineSec: 15.0,
+    headYawGate: 30.0,
+    headPoseWindowSec: 60.0,
+  );
 
   // ---- Calibration position guide ----
   // The driver must sit inside this frame, at this angle. Calibration only
@@ -150,6 +200,31 @@ class GuardConfig {
   /// down, the pitch should go UP.
   final int headDownSign;
 
+  /// The first this-many seconds after calibration (or after loading the
+  /// saved profile) give the head's normal pitch / roll for this trip, in
+  /// place of the calibration's: the median of the frames with the eyes
+  /// open. Until then the head rules are off (the eyes, the phone and the
+  /// rest still count). 0 = off (Python).
+  final double tripHeadBaselineSec;
+
+  /// The trip's pose is ignored (calibration's kept) if it is further than
+  /// this many degrees from the calibration's.
+  final double tripHeadMaxShift;
+
+  /// Head turned left / right more than this many degrees from the trip's
+  /// normal yaw ([DrowsinessDetector.tripYaw]): the pitch is not trusted, so
+  /// no "head down" / "head back" (the side rule still counts). Needs
+  /// [tripHeadBaselineSec]. 0 = off (Python).
+  final double headYawGate;
+
+  /// After the first [tripHeadBaselineSec], the trip's normal pose is the
+  /// median of the last this-many seconds (frames with the eyes open and
+  /// the head not tilted), every [headPoseUpdateSec]. A head drop or a look
+  /// to the side (a few seconds) barely moves a one-minute median, and its
+  /// tilted frames are left out. 0 = measured once only.
+  final double headPoseWindowSec;
+  final double headPoseUpdateSec;
+
   /// The alarm sound repeats this often while the alarm is on.
   final double beepCooldownSec;
 
@@ -178,6 +253,16 @@ class GuardConfig {
 
   /// Phone must be gone this long before the timer resets.
   final double phoneGapSec;
+
+  /// Once the phone timer runs, it keeps running while the smoothed score
+  /// is at or above this (lower) value. null = [phoneThreshold] (Python).
+  final double? phoneStayThreshold;
+
+  /// While the phone timer runs (phone in hand), a head down / to the side
+  /// is taken as looking at the phone: no head alarm, the PHONE screen
+  /// instead, and no HEAD_NOD event for that time (one PHONE_USE event).
+  /// Eyes closed and the other reasons still win. false = Python.
+  final bool phoneOverridesHead;
 
   /// The two numbers the company can change (company_settings).
   GuardConfig withCompanySettings({double? eyeClosedSec, double? phoneSec}) =>
@@ -221,6 +306,11 @@ class GuardConfig {
         headCriticalSec: headCriticalSec,
         headGapSec: headGapSec,
         headDownSign: headDownSign,
+        tripHeadBaselineSec: tripHeadBaselineSec,
+        tripHeadMaxShift: tripHeadMaxShift,
+        headYawGate: headYawGate,
+        headPoseWindowSec: headPoseWindowSec,
+        headPoseUpdateSec: headPoseUpdateSec,
         beepCooldownSec: beepCooldownSec,
         faceLostGraceSec: faceLostGraceSec,
         faceLostWarningSec: faceLostWarningSec,
@@ -230,5 +320,7 @@ class GuardConfig {
         phoneWarningSec: phoneWarningSec,
         phoneSec: phoneSec ?? this.phoneSec,
         phoneGapSec: phoneGapSec,
+        phoneStayThreshold: phoneStayThreshold,
+        phoneOverridesHead: phoneOverridesHead,
       );
 }
