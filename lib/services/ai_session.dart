@@ -56,7 +56,10 @@ class AiSession {
     error.value = null;
     final source = _source(calibration);
     _cam = source is CameraFrameSource ? source : null;
-    final brain = GuardBrain(source, driverId: ApiService.currentUser?.id ?? 'guest');
+    final brain = GuardBrain(source,
+        // Real camera: the phone rule tuned on the phone (GuardConfig.camera).
+        config: usesCamera ? GuardConfig.camera : const GuardConfig(),
+        driverId: ApiService.currentUser?.id ?? 'guest');
     _brain = brain;
     _states = brain.states.listen((s) {
       state.value = s;

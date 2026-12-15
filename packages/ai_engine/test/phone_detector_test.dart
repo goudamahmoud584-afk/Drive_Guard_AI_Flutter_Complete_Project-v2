@@ -2,7 +2,7 @@
 // (The check on a real photo against MediaPipe is tool/phone_check_test.dart.)
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:ai_engine/src/camera_frames.dart';
 import 'package:ai_engine/src/phone_detector.dart';
@@ -63,5 +63,21 @@ void main() {
     expect(m.box.right, closeTo(360, 1e-6));
     expect(m.box.bottom, closeTo(640, 1e-6));
     expect(m.score, 0.7);
+  });
+
+  test('phone views: what part of a 720 x 1280 frame each one feeds the model', () {
+    Offset at(PhoneView v, double x, double y) => v.affine(720, 1280, 320).apply(x, y);
+    // stretch: the whole frame, corners to corners.
+    expect(at(PhoneView.stretch, 320, 320).dx, closeTo(720, 1e-9));
+    expect(at(PhoneView.stretch, 320, 320).dy, closeTo(1280, 1e-9));
+    // letterbox: the whole frame, same scale both ways (4x), bars left/right.
+    expect(at(PhoneView.letterbox, 0, 0).dy, closeTo(0, 1e-9));
+    expect(at(PhoneView.letterbox, 0, 320).dy, closeTo(1280, 1e-9));
+    expect(at(PhoneView.letterbox, 160, 160).dx, closeTo(360, 1e-9));
+    // square: 720 x 720 from the middle (y 280..1000), 2.25x both ways.
+    expect(at(PhoneView.square, 0, 0).dx, closeTo(0, 1e-9));
+    expect(at(PhoneView.square, 0, 0).dy, closeTo(280, 1e-9));
+    expect(at(PhoneView.square, 320, 320).dx, closeTo(720, 1e-9));
+    expect(at(PhoneView.square, 320, 320).dy, closeTo(1000, 1e-9));
   });
 }

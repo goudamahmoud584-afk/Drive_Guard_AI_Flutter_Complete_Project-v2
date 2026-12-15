@@ -23,6 +23,7 @@ import 'face_landmarker.dart' show ModelRunner;
 import 'frame_result.dart';
 import 'frame_source.dart';
 import 'guard_worker.dart';
+import 'phone_detector.dart' show PhoneView;
 
 /// Speed numbers for the debug screen, updated after every processed frame.
 @immutable
@@ -35,6 +36,8 @@ class FrameStats {
     required this.dropped,
     required this.last,
     required this.lastPhoneMs,
+    this.lastPhoneView,
+    this.lastPhoneRaw,
     required this.rotation,
     required this.mirror,
     required this.runner,
@@ -51,6 +54,14 @@ class FrameStats {
 
   /// How long the phone model took on its last frame (prepare + model).
   final double lastPhoneMs;
+
+  /// How the frame went into the phone model for the phone answer on this
+  /// face frame (null = no phone answer on it).
+  final PhoneView? lastPhoneView;
+
+  /// That answer's own score (FrameResult.phoneScore is the best of the
+  /// latest answer of each view).
+  final double? lastPhoneRaw;
   final int rotation;
   final bool mirror;
   final ModelRunner runner;
@@ -64,7 +75,22 @@ class CameraFrameSource implements FrameSource {
     this.faceThreads = 2,
     this.phoneThreads = 1,
     this.sharpEyes = true,
+    this.phoneViews = defaultPhoneViews,
   });
+
+  /// How the frame goes into the phone model, one view per phone frame in
+  /// turn. The phone score is the best of the latest answer of each view
+  /// (not older than [phoneViewMaxAgeMs]).
+  ///
+  /// Default letterbox + square, measured on a realme RMX3741 (portrait
+  /// 720x1280 frame, phone on a stand): with stretch (MediaPipe / Python)
+  /// a phone held at the chest scored 0.01 and in front of the face 0.16;
+  /// with the best of letterbox + square 0.23 and 0.33, and no phone /
+  /// an empty hand still about 0.0. With PhoneLogic's 0.30 threshold that
+  /// caught the phone at the face, the ear and the chest, and nothing else.
+  final List<PhoneView> phoneViews;
+  static const defaultPhoneViews = [PhoneView.letterbox, PhoneView.square];
+  static const phoneViewMaxAgeMs = 1000;
 
   /// Eye points from the iris model (eye_refiner.dart): a closed eye far
   /// from the camera is seen. false = the face model's own eye points.
@@ -104,7 +130,10 @@ class CameraFrameSource implements FrameSource {
   bool _starting = false;
 
   /// A phone answer not yet put on a face frame.
-  ({double score, Rect? box})? _phoneAnswer;
+  ({double score, Rect? box, PhoneView? view, double raw})? _phoneAnswer;
+
+  /// The latest answer of each view: (time ms, score, box).
+  final Map<PhoneView, (int, double, Rect?)> _byView = {};
   double _lastPhoneMs = 0;
 
   /// Goes up on every stop(), so a start() that is still opening the camera
@@ -139,7 +168,9 @@ class CameraFrameSource implements FrameSource {
       final workers = await Future.wait([
         GuardWorker.spawn(
             runner: runner, withPhone: false, threads: faceThreads, sharpEyes: sharpEyes),
-        if (withPhone) GuardWorker.spawn(runner: runner, withFace: false, threads: phoneThreads),
+        if (withPhone)
+          GuardWorker.spawn(
+              runner: runner, withFace: false, threads: phoneThreads, phoneViews: phoneViews),
       ]);
       if (gen != _generation) {
         for (final w in workers) {
@@ -165,6 +196,7 @@ class CameraFrameSource implements FrameSource {
         ..start();
       _processed = _dropped = 0;
       _phoneAnswer = null;
+      _byView.clear();
       _controller = c;
       await c.startImageStream(_onImage);
     } catch (e) {
@@ -200,7 +232,14 @@ class CameraFrameSource implements FrameSource {
             error.value = r.error;
             return;
           }
-          _phoneAnswer = (score: r.phoneScore ?? 0.0, box: r.phoneBox);
+          final raw = r.phoneScore ?? 0.0;
+          final now = _clock.elapsedMilliseconds;
+          _byView[r.phoneView ?? PhoneView.stretch] = (now, raw, r.phoneBox);
+          var best = (raw, r.phoneBox);
+          for (final (at, s, b) in _byView.values) {
+            if (now - at <= phoneViewMaxAgeMs && s > best.$1) best = (s, b);
+          }
+          _phoneAnswer = (score: best.$1, box: best.$2, view: r.phoneView, raw: raw);
           _lastPhoneMs = r.phoneMs;
           final done = _clock.elapsedMilliseconds;
           _phoneAt.add(done);
@@ -257,6 +296,8 @@ class CameraFrameSource implements FrameSource {
       dropped: _dropped,
       last: r,
       lastPhoneMs: _lastPhoneMs,
+      lastPhoneView: phone?.view,
+      lastPhoneRaw: phone?.raw,
       rotation: rotation,
       mirror: mirror,
       runner: runner,

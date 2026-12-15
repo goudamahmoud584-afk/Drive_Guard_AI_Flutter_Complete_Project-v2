@@ -18,7 +18,7 @@
 // score always survives it. So we only look for the best anchor.
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -104,6 +104,31 @@ PhoneDetection? decodeBest(Float32List scores, Float32List boxes, List<SsdAnchor
   return PhoneDetection(bestScore, Rect.fromLTRB(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2));
 }
 
+/// How the camera frame is fed into the 320 x 320 phone model.
+///
+/// The phone's camera frame is portrait (720 x 1280). [stretch] squeezes it
+/// 2.25x across and 4x down, like MediaPipe does with any frame; Python ran
+/// on a landscape 640 x 480 webcam, squeezed much less.
+enum PhoneView {
+  /// The whole frame squeezed into the square (MediaPipe, Python).
+  stretch,
+
+  /// The whole frame, aspect ratio kept, black bars on the sides.
+  letterbox,
+
+  /// A width x width square from the middle of the frame (where the face
+  /// and the hands usually are): the phone is bigger and not squeezed.
+  square;
+
+  /// Tensor pixel -> frame pixel.
+  Affine affine(int w, int h, int tensorSize) => switch (this) {
+        PhoneView.stretch => Affine.stretch(w, h, tensorSize),
+        PhoneView.letterbox => Affine.letterbox(w, h, tensorSize),
+        PhoneView.square => Affine.rotatedCrop(
+            Offset(w / 2, h / 2), math.min(w, h).toDouble(), 0, tensorSize),
+      };
+}
+
 class PhoneDetector {
   PhoneDetector._(this._interpreter) {
     // Find the outputs by shape, not by position.
@@ -137,11 +162,21 @@ class PhoneDetector {
 
   double lastPrepareMs = 0, lastModelMs = 0;
 
+  /// How the frame goes into the model: one view per call, in turn.
+  /// CameraFrameSource keeps the best of the latest answer of each view.
+  List<PhoneView> views = const [PhoneView.stretch];
+
+  /// The view used by the last [detect].
+  PhoneView lastView = PhoneView.stretch;
+  int _calls = 0;
+
   /// The phone in [frame] (box in frame pixels), or null when the best
   /// "cell phone" score is below 0.1 (then the phone score is 0).
   PhoneDetection? detect(CameraFrame frame) {
     final sw = Stopwatch()..start();
-    final toFrame = Affine.stretch(frame.width, frame.height, phoneInputSize);
+    final v = views[_calls++ % views.length];
+    lastView = v;
+    final toFrame = v.affine(frame.width, frame.height, phoneInputSize);
     frame.fillTensor(_input, phoneInputSize, toFrame, lo: -1, hi: 1);
     lastPrepareMs = sw.elapsedMicroseconds / 1000;
     sw.reset();

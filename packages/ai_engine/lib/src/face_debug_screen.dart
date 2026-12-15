@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'camera_frame_source.dart';
 import 'face_landmarker.dart' show ModelRunner;
 import 'frame_result.dart';
+import 'phone_detector.dart' show PhoneView;
 
 class FaceDebugScreen extends StatefulWidget {
   const FaceDebugScreen({super.key});
@@ -44,6 +45,17 @@ const int _phoneThreads = int.fromEnvironment('PHONE_THREADS', defaultValue: 1);
 // --dart-define=AI_RES=medium (480x720), --dart-define=SHARP_EYES=false
 const String _res = String.fromEnvironment('AI_RES', defaultValue: 'high');
 const bool _sharpEyes = bool.fromEnvironment('SHARP_EYES', defaultValue: true);
+// How the frame goes into the phone model: the app's default (letterbox +
+// square), one of stretch / letterbox / square, or cycle (all three in turn,
+// to compare them).
+const String _phoneViewName = String.fromEnvironment('PHONE_VIEW');
+final List<PhoneView> _phoneViews = switch (_phoneViewName) {
+  'cycle' => PhoneView.values,
+  'stretch' => const [PhoneView.stretch],
+  'letterbox' => const [PhoneView.letterbox],
+  'square' => const [PhoneView.square],
+  _ => CameraFrameSource.defaultPhoneViews,
+};
 
 class _FaceDebugScreenState extends State<FaceDebugScreen> {
   CameraFrameSource? _source;
@@ -59,6 +71,9 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
   double? _lastPhoneScore;
   Rect? _lastPhoneBox;
   double _maxPhone = 0;
+
+  /// Phone scores of the last 10 s, per view (to compare them).
+  final Map<PhoneView, List<(double, double)>> _byView = {};
   final _prepare = _Avg(), _detector = _Avg(), _landmark = _Avg(), _eyes = _Avg(), _phoneMs = _Avg(), _total = _Avg();
   int _detectorRuns = 0;
 
@@ -82,7 +97,8 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
         faceThreads: _faceThreads,
         phoneThreads: _phoneThreads,
         resolution: _res == 'high' ? ResolutionPreset.high : ResolutionPreset.medium,
-        sharpEyes: _sharpEyes);
+        sharpEyes: _sharpEyes,
+        phoneViews: _phoneViews);
     _source = s;
     s.stats.addListener(_onStats);
     _sub = s.frames.listen((f) {
@@ -91,11 +107,16 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
         _lastPhoneScore = f.phoneScore;
         _lastPhoneBox = f.phoneBox;
         if (f.phoneScore! > _maxPhone) _maxPhone = f.phoneScore!;
-        // In `adb logcat` too, to read the scores after the test.
-        if (f.phoneScore! >= 0.1) {
-          debugPrint('PHONE t=${f.t.toStringAsFixed(2)} score=${f.phoneScore!.toStringAsFixed(3)} '
-              'box=${f.phoneBox?.toString() ?? '-'}');
-        }
+        final st = s.stats.value;
+        final view = st?.lastPhoneView ?? PhoneView.stretch;
+        final raw = st?.lastPhoneRaw ?? f.phoneScore!;
+        final list = _byView.putIfAbsent(view, () => []);
+        list.add((f.t, raw));
+        list.removeWhere((e) => f.t - e.$1 > 10);
+        // In `adb logcat` too, to read every score after the test.
+        debugPrint('PHONE t=${f.t.toStringAsFixed(2)} view=${view.name} '
+            'score=${raw.toStringAsFixed(3)} best=${f.phoneScore!.toStringAsFixed(3)} '
+            'box=${f.phoneBox?.toString() ?? '-'}');
       }
     });
     try {
@@ -184,6 +205,11 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
           'EAR (temp) ${pts == null ? '-' : _tempEar(pts).toStringAsFixed(3)}',
       'phone ${_phoneOn ? (_lastPhoneScore?.toStringAsFixed(2) ?? '-') : 'off'}'
           '${_lastPhoneBox != null ? '  (box)' : ''}   max ${_maxPhone.toStringAsFixed(2)}',
+      for (final e in _byView.entries)
+        if (e.value.isNotEmpty)
+          '  ${e.key.name}: 10 s avg ${(e.value.map((x) => x.$2).reduce((a, b) => a + b) / e.value.length).toStringAsFixed(2)}'
+              '  max ${e.value.map((x) => x.$2).reduce((a, b) => a > b ? a : b).toStringAsFixed(2)}'
+              '  (${e.value.length})',
       'ms: total ${_total.ms} | prepare ${_prepare.ms} | landmark ${_landmark.ms} | eyes ${_eyes.ms} | '
           'detector ${_detector.ms} (${_detectorRuns}x) | phone ${_phoneOn ? _phoneMs.ms : 'off'}',
       if (st != null) 'face frames ${st.processed}, skipped ${st.dropped} (face worker busy)',

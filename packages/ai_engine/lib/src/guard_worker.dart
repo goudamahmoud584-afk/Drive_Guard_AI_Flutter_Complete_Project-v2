@@ -92,6 +92,7 @@ class WorkerResult {
     this.faceScore,
     this.phoneScore,
     this.phoneBox,
+    this.phoneView,
     this.prepareMs = 0,
     this.detectorMs = 0,
     this.landmarkMs = 0,
@@ -112,6 +113,9 @@ class WorkerResult {
   /// null = the phone model did not run on this frame.
   final double? phoneScore;
   final Rect? phoneBox;
+
+  /// How the frame went into the phone model (null = it did not run).
+  final PhoneView? phoneView;
 
   final double prepareMs, detectorMs, landmarkMs, eyesMs, phoneMs, totalMs;
   final bool ranDetector;
@@ -139,12 +143,14 @@ class FrameProcessor {
     final found = face?.process(frame);
     double? phoneScore;
     Rect? phoneBox;
+    PhoneView? phoneView;
     var phoneMs = 0.0;
     final ph = phone;
     if (runPhone && ph != null) {
       final d = ph.detect(frame);
       phoneScore = d?.score ?? 0.0; // Python: 0 when nothing above 0.1
       phoneBox = d?.box;
+      phoneView = ph.lastView;
       phoneMs = ph.lastPrepareMs + ph.lastModelMs;
     }
     Float32List? pts;
@@ -162,6 +168,7 @@ class FrameProcessor {
       faceScore: found?.score,
       phoneScore: phoneScore,
       phoneBox: phoneBox,
+      phoneView: phoneView,
       prepareMs: face?.lastPrepareMs ?? 0,
       detectorMs: face?.lastDetectorMs ?? 0,
       landmarkMs: face?.lastLandmarkMs ?? 0,
@@ -179,8 +186,12 @@ class FrameProcessor {
 }
 
 class _Start {
-  const _Start(this.reply, this.detector, this.landmark, this.iris, this.phone, this.runner, this.threads);
+  const _Start(this.reply, this.detector, this.landmark, this.iris, this.phone, this.runner, this.threads,
+      this.phoneViews);
   final TransferableTypedData? iris;
+
+  /// PhoneDetector.views.
+  final List<PhoneView> phoneViews;
   final int threads;
   final SendPort reply;
   final TransferableTypedData? detector, landmark, phone;
@@ -200,7 +211,8 @@ class GuardWorker {
       bool withFace = true,
       bool withPhone = true,
       int threads = 4,
-      bool sharpEyes = true}) async {
+      bool sharpEyes = true,
+      List<PhoneView> phoneViews = const [PhoneView.stretch]}) async {
     Future<TransferableTypedData> load(String asset) async {
       final data = await rootBundle.load(asset);
       return TransferableTypedData.fromList([data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)]);
@@ -214,7 +226,7 @@ class GuardWorker {
     final errors = ReceivePort();
     final isolate = await Isolate.spawn(
       _main,
-      _Start(replies.sendPort, detector, landmark, iris, phone, runner, threads),
+      _Start(replies.sendPort, detector, landmark, iris, phone, runner, threads, phoneViews),
       onError: errors.sendPort,
       debugName: 'guard_worker',
     );
@@ -283,8 +295,9 @@ class GuardWorker {
                 runner: start.runner, threads: start.threads),
         start.phone == null
             ? null
-            : PhoneDetector.fromBuffer(start.phone!.materialize().asUint8List(),
-                runner: start.runner, threads: start.threads),
+            : (PhoneDetector.fromBuffer(start.phone!.materialize().asUint8List(),
+                runner: start.runner, threads: start.threads)
+              ..views = start.phoneViews),
       );
     } catch (e) {
       start.reply.send('could not load the models: $e');

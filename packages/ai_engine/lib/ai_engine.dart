@@ -16,7 +16,7 @@ export 'src/camera_frames.dart' show CameraFrame, Affine;
 export 'src/face_debug_screen.dart' show FaceDebugScreen;
 export 'src/face_landmarker.dart' show FaceLandmarker, FaceLandmarkResult, FaceRoi, ModelRunner;
 export 'src/guard_worker.dart' show GuardWorker, WorkerResult;
-export 'src/phone_detector.dart' show PhoneDetector, PhoneDetection;
+export 'src/phone_detector.dart' show PhoneDetector, PhoneDetection, PhoneView;
 
 // "The brain" (person 2): the Step 6 / Step 7 logic.
 export 'src/calibrator.dart' show Calibrator, CalibrationResult;

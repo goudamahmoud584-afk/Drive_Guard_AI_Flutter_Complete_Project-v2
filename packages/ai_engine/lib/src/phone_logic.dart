@@ -49,7 +49,12 @@ class PhoneLogic {
     }
     avgProb = pythonSum([for (final (_, p) in _history) p]) / _history.length;
 
-    final sec = timer.update(avgProb >= config.phoneThreshold, t);
+    // Start at phoneThreshold; once running, stay while above the (lower)
+    // phoneStayThreshold (GuardConfig.camera). Python: one threshold.
+    final limit = timer.start == null
+        ? config.phoneThreshold
+        : (config.phoneStayThreshold ?? config.phoneThreshold);
+    final sec = timer.update(avgProb >= limit, t);
     final d = timer.finishedDuration;
     if (d != null && d >= config.phoneSec) {
       final start = timer.finishedStart!;

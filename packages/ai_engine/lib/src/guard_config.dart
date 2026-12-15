@@ -67,7 +67,27 @@ class GuardConfig {
     this.phoneWarningSec = 1.0,
     this.phoneSec = 3.0,
     this.phoneGapSec = 0.5,
+    this.phoneStayThreshold,
   });
+
+  /// The settings for the real camera (CameraFrameSource). Only the phone
+  /// rule differs from Python; FakeFrameSource and the Python comparison
+  /// tests keep the defaults.
+  ///
+  /// Measured on a realme RMX3741: the phone score in hand swings around
+  /// 0.30 (0.15 .. 0.55), so with Python's rule (one threshold, 0.5 s gap)
+  /// the count kept starting and restarting: a silent WARNING for a second,
+  /// then SAFE again with the phone still in hand, and the ear and the chest
+  /// rarely reached 3 s. Starting at 0.30 but staying while above 0.15, with
+  /// a 1 s average and a 2 s gap: the phone was in the PHONE state 82% of
+  /// the time at the face (was 53%), 61% at the ear (20%), 48% at the chest
+  /// (12%), and still never with no phone or an empty hand. The alarm stays
+  /// up to 2 s after the phone is put down.
+  static const camera = GuardConfig(
+    phoneStayThreshold: 0.15,
+    phoneSmoothSec: 1.0,
+    phoneGapSec: 2.0,
+  );
 
   // ---- Calibration position guide ----
   // The driver must sit inside this frame, at this angle. Calibration only
@@ -179,6 +199,10 @@ class GuardConfig {
   /// Phone must be gone this long before the timer resets.
   final double phoneGapSec;
 
+  /// Once the phone timer runs, it keeps running while the smoothed score
+  /// is at or above this (lower) value. null = [phoneThreshold] (Python).
+  final double? phoneStayThreshold;
+
   /// The two numbers the company can change (company_settings).
   GuardConfig withCompanySettings({double? eyeClosedSec, double? phoneSec}) =>
       GuardConfig(
@@ -230,5 +254,6 @@ class GuardConfig {
         phoneWarningSec: phoneWarningSec,
         phoneSec: phoneSec ?? this.phoneSec,
         phoneGapSec: phoneGapSec,
+        phoneStayThreshold: phoneStayThreshold,
       );
 }
