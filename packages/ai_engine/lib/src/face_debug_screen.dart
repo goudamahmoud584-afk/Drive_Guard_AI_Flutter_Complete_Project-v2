@@ -16,6 +16,9 @@ import 'package:flutter/widgets.dart';
 import 'camera_frame_source.dart';
 import 'face_landmarker.dart' show ModelRunner;
 import 'frame_result.dart';
+import 'guard_brain.dart';
+import 'guard_config.dart';
+import 'guard_state.dart';
 import 'phone_detector.dart' show PhoneView;
 
 class FaceDebugScreen extends StatefulWidget {
@@ -60,6 +63,13 @@ final List<PhoneView> _phoneViews = switch (_phoneViewName) {
 class _FaceDebugScreenState extends State<FaceDebugScreen> {
   CameraFrameSource? _source;
   StreamSubscription<FrameResult>? _sub;
+
+  /// The real engine on the same frames (same config and saved profile as
+  /// the app with the real camera): the EAR, the state and the alarm
+  /// latency come from here.
+  GuardBrain? _brain;
+  StreamSubscription<GuardState>? _stateSub;
+  GuardState? _state;
   ModelRunner _runner = ModelRunner.cpu;
   bool _phoneOn = true;
   bool _flipOverlay = false;
@@ -119,8 +129,11 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
             'box=${f.phoneBox?.toString() ?? '-'}');
       }
     });
+    final brain = GuardBrain(s, config: GuardConfig.camera, driverId: 'guest');
+    _brain = brain;
+    _stateSub = brain.states.listen((st) => _state = st);
     try {
-      await s.start();
+      await brain.start(); // loads the saved profile (else calibrates), starts s
     } catch (e) {
       if (_runner == ModelRunner.gpu) {
         // GPU delegate not available on this phone: back to CPU.
@@ -139,6 +152,11 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
     _source = null;
     await _sub?.cancel();
     _sub = null;
+    await _stateSub?.cancel();
+    _stateSub = null;
+    final brain = _brain;
+    _brain = null;
+    await brain?.dispose();
     if (s != null) {
       s.stats.removeListener(_onStats);
       await s.dispose();
@@ -166,19 +184,10 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
     _runner = runner ?? _runner;
     _phoneOn = phone ?? _phoneOn;
     _last = null;
+    _state = null;
     _lastPhoneScore = null;
     _lastPhoneBox = null;
     await _open();
-  }
-
-  // TEMPORARY EAR, only to check the eye points on this screen.
-  // The real one is eyeAspectRatio() in measurements.dart (person 2).
-  // DELETE in Phase 3 (TEAM_SPLIT.md).
-  double _tempEar(List<Offset> p) {
-    double one(List<int> i) =>
-        ((p[i[1]] - p[i[5]]).distance + (p[i[2]] - p[i[4]]).distance) /
-        (2 * (p[i[0]] - p[i[3]]).distance);
-    return (one(const [362, 385, 387, 263, 373, 380]) + one(const [33, 160, 158, 133, 153, 144])) / 2;
   }
 
   @override
@@ -202,7 +211,12 @@ class _FaceDebugScreenState extends State<FaceDebugScreen> {
             '${f?.width}x${f?.height}  rot ${st.rotation}${st.mirror ? ' mirror' : ''}  '
             'threads $_faceThreads+$_phoneThreads $_res${_sharpEyes ? ' eyes' : ''}',
       'face ${pts == null ? 'NOT found' : 'found'}   '
-          'EAR (temp) ${pts == null ? '-' : _tempEar(pts).toStringAsFixed(3)}',
+          'EAR ${_state?.ear?.toStringAsFixed(3) ?? '-'} '
+          '(closed below ${_brain?.profile?.earThreshold.toStringAsFixed(3) ?? '-'})',
+      if (_state != null)
+        '${_state!.level.name}/${_state!.reason.name}'
+            '${_state!.calibrationStatus == CalibrationStatus.inProgress ? '  calibrating ${(_state!.calibrationProgress * 100).round()}%' : ''}'
+            '   alarm latency ${_state!.lastAlarmLatencyMs?.toStringAsFixed(0) ?? '-'} ms',
       'phone ${_phoneOn ? (_lastPhoneScore?.toStringAsFixed(2) ?? '-') : 'off'}'
           '${_lastPhoneBox != null ? '  (box)' : ''}   max ${_maxPhone.toStringAsFixed(2)}',
       for (final e in _byView.entries)

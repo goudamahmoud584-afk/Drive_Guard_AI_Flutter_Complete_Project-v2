@@ -561,7 +561,7 @@ class _TripBackGuard extends StatelessWidget {
 
 /// Status icon: pop, then breathe, with two ripples behind it.
 ///
-/// With the real camera (AI_SOURCE=camera) it only pops in and then stays
+/// With the real camera (the default) it only pops in and then stays
 /// still, like with "Remove animations" on: the endless ripple + breathe
 /// redraw the screen all trip long and took the CPU from the face models
 /// (realme RMX3741: 11 FPS with them, 15 FPS without).
@@ -607,7 +607,7 @@ class _StatusIcon extends StatelessWidget {
 
 /// The camera tile (same size and corner as on Safe) on the warning and
 /// alert screens, so the driver still sees the camera during an alert.
-/// Real camera only (AI_SOURCE=camera): there the tile shows the engine's
+/// Real camera only (the default; not AI_SOURCE=fake/off): there the tile shows the engine's
 /// camera. Without the engine each tile opens its own camera, and two
 /// screens cross-fading would open it twice.
 class _AlertCameraTile extends StatelessWidget {

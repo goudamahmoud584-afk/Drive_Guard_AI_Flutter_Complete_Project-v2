@@ -1,17 +1,20 @@
 // The one AI engine of the app (GuardBrain + ai_bridge.dart), for the screens.
 //
-// The engine runs only when the app is started with one of:
+// The engine runs on the real front camera + models (CameraFrameSource).
+// Other sources, for trying things out:
 //   flutter run --dart-define=AI_SOURCE=fake [--dart-define=AI_SCENARIO="short trip"]
 //       scripted scenarios (FakeFrameSource), no camera
-//   flutter run --dart-define=AI_SOURCE=camera
-//       the real front camera + models (CameraFrameSource)
-// Without it (the default) every screen works exactly as before. Phase 3
-// makes the camera the default.
+//   flutter run --dart-define=AI_SOURCE=off
+//       no engine: the screens keep their old demo behavior
+// `flutter test` runs with the engine off (no camera there), unless the
+// test sets AI_SOURCE. --dart-define=AI_LOG=true prints the `AI t=` line
+// every second, for tuning on the phone.
 //
 // With the camera, this session owns the app's only CameraController
 // ([camera]): the calibration and trip screens show it instead of opening
 // their own (Android cannot open the camera twice).
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:ai_engine/ai_engine.dart';
 import 'package:camera/camera.dart' show CameraController, ResolutionPreset;
@@ -23,7 +26,15 @@ import 'api_service.dart';
 class AiSession {
   AiSession._();
 
-  static const String _sourceName = String.fromEnvironment('AI_SOURCE');
+  static const String _sourceDefine = String.fromEnvironment('AI_SOURCE');
+  static final String _sourceName = _sourceDefine.isNotEmpty
+      ? _sourceDefine
+      : (_inFlutterTest ? 'off' : 'camera');
+  static bool get _inFlutterTest =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// The `AI t=` line in `adb logcat` (--dart-define=AI_LOG=true).
+  static const bool _logLines = bool.fromEnvironment('AI_LOG');
   static const String _scenarioName =
       String.fromEnvironment('AI_SCENARIO', defaultValue: 'short trip');
 
@@ -63,7 +74,7 @@ class AiSession {
     _brain = brain;
     _states = brain.states.listen((s) {
       state.value = s;
-      if (usesCamera) _log(s, brain);
+      if (usesCamera && _logLines) _log(s, brain);
     });
     if (!calibration) _bridge = AiBridge(brain)..attach();
     try {
@@ -109,7 +120,8 @@ class AiSession {
         'eyeSec=${f(s.eyeClosedSec, 1)} headSec=${f(s.headTiltSec, 1)} '
         'phone=${f(s.phoneScore, 2)}/${f(s.phoneSec, 1)}s calib=${s.calibrationStatus.name} '
         '${f(s.calibrationProgress, 2)} | profile earThr=${f(p?.earThreshold)} '
-        'baseEar=${f(p?.baselineEar)} basePitch=${f(p?.baselinePitch, 1)} baseRoll=${f(p?.baselineRoll, 1)}'
+        'baseEar=${f(p?.baselineEar)} basePitch=${f(p?.baselinePitch, 1)} baseRoll=${f(p?.baselineRoll, 1)} '
+        'latency=${f(s.lastAlarmLatencyMs, 0)}ms'
         '${_speed()}');
   }
 

@@ -1,6 +1,6 @@
 # Phase 2، الشخص الأول ("يشوف"): اللي اتعمل واللي فاضل
 
-آخر تحديث: 15 ديسمبر 2026، الساعة 19:30.
+آخر تحديث: 15 ديسمبر 2026، الساعة 21:00.
 
 البرانش المحلي `ai/eyes-phase2`، متفرّع من `main` بعد PR #6. فيه 2 commits، بس **لسه متعملهوش push ومفيش PR**.
 
@@ -26,9 +26,9 @@
 | `packages/ai_engine/test/phone_detector_test.dart` | جديد | 4 اختبارات: الـ anchors بالمقارنة مع الـ metadata بتاعة الموديل، والفك، و0.1، والـ stretch |
 | `packages/ai_engine/tool/phone_check_test.dart` | جديد | بيقارن موديل الموبايل بـ MediaPipe على صورة. محتاج Python |
 | `packages/ai_engine/tool/face_check.py` و `face_check_test.dart` | متعدّلين | ضفت نتيجة ObjectDetector، واختبار موديل العين قدام `refine_landmarks=True` |
-| `lib/services/ai_session.dart` | متعدّل | ضفت `AI_SOURCE=camera`، و`AiSession.camera` (الكنترولر المشترك)، و`AiSession.error`. الدقة عالية، و`AI_RES=medium` بيرجّعها للعادية. ومع الكاميرا الحقيقية بيكتب **سطر `AI t=…` في الـ log كل ثانية**: الحالة والـ EAR والـ pitch وعرض الوش والـ FPS والـ profile، وفي آخره وقت كل موديل (`ms total= prep= lm= eyes= det= phone=`) وفريمات الكاميرا (`cam=`) |
-| `lib/screens/top_trip_camera_preview.dart` | متعدّل | مع `AI_SOURCE=camera` بيعرض كاميرا الـ engine، ومش بيفتح كاميرا لوحده |
-| `lib/screens/trip_and_monitoring_flow.dart` | متعدّل | مع `AI_SOURCE=camera` بس: (1) أيقونة شاشة "آمن" بتظهر مرة وتثبت، من غير الدواير اللي بتنبض ومن غير الـ breathe. (2) مربع الكاميرا (`_AlertCameraTile`) بقى ظاهر في شاشة التحذير وشاشتين النعاس والتليفون |
+| `lib/services/ai_session.dart` | متعدّل | الكاميرا الحقيقية بقت الأساسية (`AI_SOURCE=fake` / `off` للباقي)، و`AiSession.camera` (الكنترولر المشترك)، و`AiSession.error`، و`GuardConfig.camera`. الدقة عالية، و`AI_RES=medium` بيرجّعها للعادية. ومع `AI_LOG=true` بيكتب **سطر `AI t=…` في الـ log كل ثانية**: الحالة والـ EAR والـ pitch وعرض الوش والـ FPS والـ profile، وفي آخره وقت كل موديل (`ms total= prep= lm= eyes= det= phone=`) وفريمات الكاميرا (`cam=`) |
+| `lib/screens/top_trip_camera_preview.dart` | متعدّل | مع الكاميرا الحقيقية بيعرض كاميرا الـ engine، ومش بيفتح كاميرا لوحده |
+| `lib/screens/trip_and_monitoring_flow.dart` | متعدّل | مع الكاميرا الحقيقية بس: (1) أيقونة شاشة "آمن" بتظهر مرة وتثبت، من غير الدواير اللي بتنبض ومن غير الـ breathe. (2) مربع الكاميرا (`_AlertCameraTile`) بقى ظاهر في شاشة التحذير وشاشتين النعاس والتليفون |
 | `lib/screens/register_permissions_calibration_flow.dart` | متعدّل | نفس الكلام في شاشة الـ Calibration |
 
 من غير `--dart-define=AI_SOURCE=...` التطبيق شغال زي ما هو بالظبط.
@@ -112,18 +112,38 @@
 - **الموبايل في الإيد بيعمل "ميل الرأس" كاذب:** الـ Calibration بتحفظ الزاوية بتاعة لحظتها بس، فلما الموبايل نفسه بيتحرك، الـ pitch بيتغير 20 لـ 30 درجة. على حامل ثابت المشكلة دي مش المفروض تحصل. لازم تتجرب على حامل.
 - **PERCLOS:** بعد قفلتين طوال للعين في أقل من دقيقة، الحالة بتفضل "تحذير" حوالي 30 ثانية. ده نفس منطق Python، فمش غلط. بس خلي بالك منه وإنت بتجرب.
 - **الـ EAR بموديل العين أعلى:** العين المفتوحة بقت حوالي 0.30 بدل 0.25. أي profile اتحفظ قبل موديل العين **لازم يتعمله Calibration من جديد**.
-- **قبل Phase 3:** امسح سطر `AI t=…` من `AiSession._log` بعد الضبط، أو خليه ورا flag.
+- ✅ ~~سطر `AI t=…`~~ بقى ورا `--dart-define=AI_LOG=true`، وفيه كمان الـ latency.
+
+---
+
+## Phase 3: اللي اتعمل لحد دلوقتي (15 ديسمبر)
+
+| مهمة `TEAM_SPLIT.md` | الحالة |
+|---|---|
+| الكاميرا الحقيقية هي الأساسية، والـ fake للاختبارات بس | ✅ من غير `AI_SOURCE` التطبيق بيشتغل بالكاميرا. `AI_SOURCE=fake` للأرقام الوهمية، و`AI_SOURCE=off` يقفل الـ engine. و`flutter test` بيشغّل الـ engine مقفول لوحده (مفيش كاميرا هناك) |
+| شيل الـ EAR المؤقت من شاشة الـ debug | ✅ الشاشة بقت بتشغّل `GuardBrain` الحقيقي، وبتعرض EAR والحد والحالة ونسبة الـ Calibration والـ latency. والـ EAR بيتحسب في `measurements.dart` بس |
+| ضبط الـ phone threshold | ✅ شوف "كشف التليفون" فوق |
+| رحلة كاملة: Calibration، ورحلة، وملخص | ✅ العين المقفولة: drowsy بصوت بعد 2.8 ث. التليفون: شاشة التليفون بصوت بعد 3 ث. الملخص فيه 2 events صح |
+| latency الإنذار أقل من 2000 ms | ✅ **38 ms** للعين، و**258 ms** للتليفون |
+| ضبط حجم الوش والـ pitch والـ MAR | ⬜ أهمها "ميل الرأس" الغلط والموبايل في الإيد. لازم تجربة على حامل أو في عربية |
+| الـ PR يتدمج في `main` | ⬜ الـ PR محتاج يتفتح من الموقع (`gh` مش متسطب) |
+| الـ APK على موبايل تاني | ⬜ |
+
+**قرارات Phase 3 (مع الكاميرا الحقيقية بس، `GuardConfig.camera`):**
+- **التليفون في الإيد + الرأس لتحت أو لجنب = بيبص في التليفون:** شاشة التليفون وصوته، ومفيش إنذار رأس، ومفيش HEAD_NOD في الوقت ده. اتجرب: 11 ثانية رأس لتحت والتليفون في الإيد، والشاشة فضلت "تليفون" طول الوقت. والرأس لتحت من غير تليفون لسه بيضرب critical.
+- **العين المقفولة لسه ليها الأولوية على التليفون** (قرار صاحب البرانش: السواق ممكن ينام وهو ماسك التليفون). العيب: لما السواق بيبص لتحت في التليفون، العين بتبان مقفولة (EAR 0.16–0.27 والحد 0.276)، فالشاشة بتنط بين "تليفون" و"عين مقفولة"، والـ PERCLOS بيعلى. اقتراح اترفض لحد دلوقتي: حد أشد للعين (75%) والتليفون في الإيد.
 
 ---
 
 ## 3. أوامر سريعة
 
 ```bash
-# التطبيق بالكاميرا الحقيقية، من غير login (السيرفر واقع)
-flutter build apk --release -t tool/ai_screens_main.dart --dart-define=AI_SOURCE=camera
-#   الدقة عالية؛ أضف --dart-define=AI_RES=medium للعادية
+# التطبيق بالكاميرا الحقيقية (الأساسي)، من غير login (السيرفر واقع)
+flutter build apk --release -t tool/ai_screens_main.dart --dart-define=AI_LOG=true
+#   AI_LOG=true عشان سطر "AI t=" في الـ log. الدقة عالية؛ أضف --dart-define=AI_RES=medium للعادية
+#   --dart-define=AI_SOURCE=fake للأرقام الوهمية، و AI_SOURCE=off من غير engine
 
-# شاشة الـ debug
+# شاشة الـ debug (أضف --dart-define=PHONE_VIEW=cycle لمقارنة طرق إدخال الصورة لموديل التليفون)
 flutter build apk --release -t packages/ai_engine/tool/face_debug_main.dart
 
 ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"

@@ -1,6 +1,7 @@
-// The real app, opened straight on the dashboard (no sign-in), with the AI
-// engine on FakeFrameSource. For trying the AI screens when the server is
-// not reachable. Not part of the app. Run from the APP folder:
+// The real app, opened straight on the dashboard (no sign-in). For trying
+// the AI screens when the server is not reachable. Not part of the app.
+// Run from the APP folder (the engine uses the real camera by default):
+//   flutter run -t tool/ai_screens_main.dart [--dart-define=AI_LOG=true]
 //   flutter run -t tool/ai_screens_main.dart --dart-define=AI_SOURCE=fake
 import 'package:drive_guard_ai/l10n/tr.dart';
 import 'package:drive_guard_ai/screens/main_dashboard_and_tabs.dart';

@@ -34,7 +34,7 @@ class _TopTripCameraPreviewState extends State<TopTripCameraPreview>
     widget.onStatusChanged?.call(status);
   }
 
-  /// With the real-camera engine (AI_SOURCE=camera) this tile shows the
+  /// With the real-camera engine (the default) this tile shows the
   /// engine's camera and never opens or closes one itself: Android cannot
   /// open the camera twice.
   bool get _shared => AiSession.usesCamera;
